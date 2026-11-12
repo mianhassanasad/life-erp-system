@@ -1,0 +1,25 @@
+export default function BudgetModal({ isOpen, onClose, budgetForm, setBudgetForm, expenseCategories, onSubmit }) {
+  if (!isOpen) return null;
+  return (
+    <div className="modal-overlay">
+      <div className="modal-content" style={{ maxWidth: '400px' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px', borderBottom: '1px solid #1f2937', paddingBottom: '12px' }}>
+          <h3 style={{ margin: 0, fontSize: '16px', color: '#f59e0b' }}>Set Category Monthly Budget</h3>
+          <button onClick={onClose} style={{ background: 'none', border: 'none', color: '#9ca3af', cursor: 'pointer' }}>✕</button>
+        </div>
+        <form onSubmit={onSubmit}>
+          <div className="form-group"><label>Category</label>
+            <select value={budgetForm.category} onChange={e => setBudgetForm({ ...budgetForm, category: e.target.value })} className="form-control">
+              {expenseCategories.map(c => <option key={c} value={c}>{c}</option>)}
+            </select>
+          </div>
+          <div className="form-group"><label>Monthly Budget Limit (Rs.)</label><input type="number" required value={budgetForm.budget_limit} onChange={e => setBudgetForm({ ...budgetForm, budget_limit: e.target.value })} className="form-control" /></div>
+          <div style={{ display: 'flex', gap: '10px', marginTop: '16px' }}>
+            <button type="button" onClick={onClose} className="btn-primary" style={{ background: '#374151', flex: 1 }}>Cancel</button>
+            <button type="submit" className="btn-primary" style={{ flex: 1, background: '#f59e0b', color: '#030712' }}>Save Budget</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}

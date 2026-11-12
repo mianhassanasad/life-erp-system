@@ -1,0 +1,171 @@
+export default function FinanceModule({
+  financeTab, setFinanceTab, totalIncome, totalExpense, totalBalance,
+  setIsBudgetModalOpen, setIsTransferModalOpen, setIsModalOpen, setEditingTransaction,
+  setFormData, accounts, transactions, expenseCategories, filterCategory, setFilterCategory,
+  budgets, reportMonth, setReportMonth, exportToCSV, setSelectedAccount, setIsAccountModalOpen,
+  fetchData
+}) {
+  const displayedTransactions = filterCategory === 'ALL' ? transactions : transactions.filter(t => t.category === filterCategory);
+
+  return (
+    <div>
+      <div className="header" style={{ marginBottom: '16px', padding: '12px 16px' }}>
+        <span style={{ fontSize: '15px', color: '#34d399', fontWeight: 'bold' }}>Accounts & Finance Ledger</span>
+        <div style={{ display: 'flex', gap: '8px' }}>
+          <button onClick={() => setIsBudgetModalOpen(true)} className="btn-primary" style={{ background: '#f59e0b', color: '#030712', fontSize: '12px', padding: '6px 12px' }}>⚙️ Set Budgets</button>
+          <button onClick={() => setIsTransferModalOpen(true)} className="btn-primary" style={{ background: '#38bdf8', fontSize: '12px', padding: '6px 12px' }}>⇄ Transfer</button>
+          <button onClick={() => {
+            setEditingTransaction(null);
+            setFormData({ date: new Date().toISOString().split('T')[0], type: 'EXPENSE', amount: '', description: '', category: 'Home', account_id: accounts[0]?.id.toString() || '1' });
+            setIsModalOpen(true);
+          }} className="btn-primary" style={{ fontSize: '12px', padding: '6px 12px' }}>+ Quick Add</button>
+        </div>
+      </div>
+
+      <div className="summary-grid" style={{ marginBottom: '20px' }}>
+        <div className="card"><span className="label">Total Income</span><span className="value" style={{ color: '#34d399' }}>Rs. {totalIncome.toLocaleString()}</span></div>
+        <div className="card"><span className="label">Total Expenses</span><span className="value" style={{ color: '#f87171' }}>Rs. {totalExpense.toLocaleString()}</span></div>
+        <div className="card"><span className="label">Net Balance</span><span className="value" style={{ color: '#38bdf8' }}>Rs. {totalBalance.toLocaleString()}</span></div>
+      </div>
+
+      <div style={{ display: 'flex', gap: '10px', marginBottom: '16px', flexWrap: 'wrap' }}>
+        <button onClick={() => setFinanceTab('transactions')} className={`tab-btn ${financeTab === 'transactions' ? 'active' : ''}`}>Transactions List</button>
+        <button onClick={() => setFinanceTab('budgets')} className={`tab-btn ${financeTab === 'budgets' ? 'active' : ''}`}>🎯 Category Budgets</button>
+        <button onClick={() => setFinanceTab('report')} className={`tab-btn ${financeTab === 'report' ? 'active' : ''}`}>📊 Monthly Report & Export</button>
+        <button onClick={() => setFinanceTab('accounts')} className={`tab-btn ${financeTab === 'accounts' ? 'active' : ''}`}>All Accounts / Wallets</button>
+      </div>
+
+      {financeTab === 'transactions' && (
+        <div>
+          <div style={{ display: 'flex', gap: '12px', alignItems: 'center', marginBottom: '16px', background: '#111827', padding: '10px 14px', borderRadius: '8px' }}>
+            <span style={{ fontSize: '13px', color: '#9ca3af' }}>🔍 Filter Category:</span>
+            <select value={filterCategory} onChange={e => setFilterCategory(e.target.value)} className="form-control" style={{ maxWidth: '220px' }}>
+              <option value="ALL">All Categories</option>
+              {expenseCategories.map(c => <option key={c} value={c}>{c}</option>)}
+            </select>
+          </div>
+
+          {displayedTransactions.map(t => {
+            const accObj = accounts.find(a => a.id === t.account_id);
+            return (
+              <div key={t.id} className="transaction-item" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <div>
+                  <div style={{ display: 'flex', alignItems: 'center', marginBottom: '4px' }}>
+                    <h4 style={{ margin: 0, color: '#f3f4f6' }}>{t.description || t.category}</h4>
+                    <span className="badge">{t.category}</span>
+                  </div>
+                  <p>{t.date} • <span style={{ color: '#38bdf8' }}>{accObj ? accObj.name : 'Wallet'}</span></p>
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <span style={{ fontWeight: 'bold', color: t.type === 'INCOME' ? '#34d399' : '#f87171' }}>
+                    {t.type === 'INCOME' ? '+' : '-'} Rs. {Number(t.amount).toLocaleString()}
+                  </span>
+                  <button onClick={() => {
+                    setEditingTransaction(t);
+                    setFormData({ date: t.date, type: t.type, amount: t.amount, description: t.description, category: t.category, account_id: t.account_id.toString() });
+                    setIsModalOpen(true);
+                  }} style={{ background: '#38bdf8', border: 'none', padding: '4px 8px', borderRadius: '4px', cursor: 'pointer', color: '#030712', fontWeight: 'bold', fontSize: '11px' }}>✏️ Edit</button>
+                  <button onClick={() => {
+                    if(window.confirm('Delete transaction?')) fetch(`http://localhost:5000/api/transactions/${t.id}`, { method: 'DELETE' }).then(fetchData);
+                  }} style={{ background: '#f87171', border: 'none', padding: '4px 8px', borderRadius: '4px', cursor: 'pointer', color: '#030712', fontWeight: 'bold', fontSize: '11px' }}>🗑️</button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {financeTab === 'budgets' && (
+        <div>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
+            <h3 style={{ margin: 0, fontSize: '15px', color: '#34d399' }}>Monthly Category Budgets</h3>
+            <button onClick={() => setIsBudgetModalOpen(true)} className="btn-primary" style={{ fontSize: '12px' }}>+ Set Budget Limit</button>
+          </div>
+          <div className="summary-grid" style={{ gridTemplateColumns: 'repeat(2, 1fr)' }}>
+            {expenseCategories.map(cat => {
+              const bObj = budgets.find(b => b.category === cat);
+              const limit = bObj ? Number(bObj.budget_limit) || 0 : 0;
+              const currentMonthStr = new Date().toISOString().slice(0, 7);
+              const spent = transactions.filter(t => t.category === cat && t.type === 'EXPENSE' && t.date.startsWith(currentMonthStr)).reduce((sum, t) => sum + Number(t.amount), 0);
+              const pct = limit > 0 ? Math.min(100, Math.round((spent / limit) * 100)) : 0;
+
+              return (
+                <div key={cat} className="card" style={{ textAlign: 'left' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+                    <h4 style={{ margin: 0, color: '#f3f4f6' }}>{cat}</h4>
+                    <span style={{ fontSize: '12px', color: '#38bdf8' }}>Limit: Rs. {limit.toLocaleString()}</span>
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', color: '#9ca3af', marginBottom: '6px' }}>
+                    <span>Spent: Rs. {spent.toLocaleString()}</span>
+                    <span style={{ color: spent > limit && limit > 0 ? '#f87171' : '#34d399' }}>{pct}%</span>
+                  </div>
+                  <div style={{ width: '100%', background: '#1f2937', height: '8px', borderRadius: '4px', overflow: 'hidden' }}>
+                    <div style={{ width: `${pct}%`, background: spent > limit && limit > 0 ? '#f87171' : '#34d399', height: '100%' }}></div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {financeTab === 'report' && (
+        <div className="card">
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px', flexWrap: 'wrap', gap: '10px' }}>
+            <div>
+              <h3 style={{ margin: '0 0 4px 0', color: '#38bdf8' }}>Monthly Summary Report</h3>
+              <p style={{ margin: 0, fontSize: '12px', color: '#9ca3af' }}>Select month to review category expenses and export to Excel/CSV.</p>
+            </div>
+            <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
+              <input type="month" value={reportMonth} onChange={e => setReportMonth(e.target.value)} className="form-control" />
+              <button onClick={exportToCSV} className="btn-primary" style={{ background: '#34d399', color: '#030712', fontSize: '12px', padding: '8px 14px' }}>📥 Download Excel (CSV)</button>
+            </div>
+          </div>
+
+          <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '13px' }}>
+            <thead>
+              <tr style={{ background: '#030712', color: '#9ca3af', borderBottom: '1px solid #1f2937' }}>
+                <th style={{ padding: '12px' }}>Category</th>
+                <th style={{ padding: '12px' }}>Total Expense ({reportMonth})</th>
+                <th style={{ padding: '12px' }}>Monthly Budget</th>
+                <th style={{ padding: '12px' }}>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {expenseCategories.map(cat => {
+                const spent = transactions.filter(t => t.category === cat && t.type === 'EXPENSE' && t.date.startsWith(reportMonth)).reduce((s, t) => s + Number(t.amount), 0);
+                const bObj = budgets.find(b => b.category === cat);
+                const limit = bObj ? Number(bObj.budget_limit) || 0 : 0;
+                if (spent === 0 && limit === 0) return null;
+                return (
+                  <tr key={cat} style={{ borderBottom: '1px solid #1f2937' }}>
+                    <td style={{ padding: '12px', fontWeight: 'bold', color: '#f3f4f6' }}>{cat}</td>
+                    <td style={{ padding: '12px', color: '#f87171' }}>Rs. {spent.toLocaleString()}</td>
+                    <td style={{ padding: '12px', color: '#38bdf8' }}>Rs. {limit.toLocaleString()}</td>
+                    <td style={{ padding: '12px' }}>
+                      {limit > 0 ? (
+                        <span style={{ color: spent > limit ? '#f87171' : '#34d399', fontWeight: 'bold' }}>{spent > limit ? 'Over Budget ⚠️' : 'Within Budget ✅'}</span>
+                      ) : <span style={{ color: '#9ca3af' }}>No limit set</span>}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {financeTab === 'accounts' && (
+        <div className="summary-grid" style={{ gridTemplateColumns: 'repeat(3, 1fr)' }}>
+          {accounts.map(acc => (
+            <div key={acc.id} className="card" onClick={() => { setSelectedAccount(acc); setIsAccountModalOpen(true); }} style={{ cursor: 'pointer', textAlign: 'left', borderLeft: '4px solid #38bdf8' }}>
+              <span className="label">{acc.name}</span>
+              <span className="value" style={{ fontSize: '20px', color: '#f3f4f6', marginTop: '6px', display: 'block' }}>Rs. {(Number(acc.balance) || 0).toLocaleString()}</span>
+              <span style={{ fontSize: '11px', color: '#34d399', marginTop: '8px', display: 'block' }}>View Ledger →</span>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
