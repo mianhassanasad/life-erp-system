@@ -5,7 +5,6 @@ const cors = require('cors');
 const bodyParser = require('body-parser');
 
 const app = express();
-const PORT = process.env.PORT || 5000;
 
 app.use(cors());
 app.use(express.json());
@@ -14,15 +13,24 @@ app.use(bodyParser.json());
 const connectionString = process.env.DATABASE_URL;
 if (!connectionString) {
     console.error('Missing DATABASE_URL environment variable.');
-    process.exit(1);
 }
 
 const pool = new Pool({
     connectionString,
-    ssl: { rejectUnauthorized: false }
+    ssl: { rejectUnauthorized: false },
+    max: 5,
+    idleTimeoutMillis: 30000,
+    connectionTimeoutMillis: 10000
 });
 
-async function initDatabase() {
+let dbInitialized = false;
+
+async function ensureDatabase() {
+    if (dbInitialized) return;
+    if (!connectionString) {
+        throw new Error('Missing DATABASE_URL environment variable.');
+    }
+
     const client = await pool.connect();
     try {
         await client.query(`
@@ -93,24 +101,33 @@ async function initDatabase() {
             );
         `);
 
-        const defaultAccounts = [
-            'Wallet', 'B/Wallet', 'Indrive', 'Jazz Cash',
-            'Bond', 'Qurbani', 'Kameti', 'Money Box', 'Business',
-            'Bank Account', 'Easypaisa', 'Meezan Bank', 'HBL Account', 'Store Drawer'
-        ];
+        const existingAccounts = await client.query('SELECT COUNT(*)::int AS count FROM accounts');
+        if (existingAccounts.rows[0].count === 0) {
+            const defaultAccounts = [
+                'Wallet', 'B/Wallet', 'Indrive', 'Jazz Cash',
+                'Bond', 'Qurbani', 'Kameti', 'Money Box', 'Business',
+                'Bank Account', 'Easypaisa', 'Meezan Bank', 'HBL Account', 'Store Drawer'
+            ];
 
-        for (const acc of defaultAccounts) {
-            const existing = await client.query('SELECT 1 FROM accounts WHERE name = $1 LIMIT 1', [acc]);
-            if (existing.rowCount === 0) {
+            for (const acc of defaultAccounts) {
                 await client.query('INSERT INTO accounts (name, balance) VALUES ($1, 0)', [acc]);
             }
         }
 
-        console.log('Connected to PostgreSQL database.');
+        dbInitialized = true;
     } finally {
         client.release();
     }
 }
+
+app.use(async (req, res, next) => {
+    try {
+        await ensureDatabase();
+        next();
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
+});
 
 // --- FINANCE ROUTES ---
 app.get('/api/accounts', async (req, res) => {
@@ -576,11 +593,16 @@ app.delete('/api/erp/entries/:id', async (req, res) => {
     }
 });
 
-initDatabase()
-    .then(() => {
-        app.listen(PORT, () => console.log(`Server running on port ${PORT}`));
-    })
-    .catch((err) => {
-        console.error('Database initialization failed:', err.message);
-        process.exit(1);
-    });
+if (require.main === module) {
+    const PORT = process.env.PORT || 5000;
+    ensureDatabase()
+        .then(() => {
+            app.listen(PORT, () => console.log(`Server running on port ${PORT}`));
+        })
+        .catch((err) => {
+            console.error('Database initialization failed:', err.message);
+            process.exit(1);
+        });
+}
+
+module.exports = app;
