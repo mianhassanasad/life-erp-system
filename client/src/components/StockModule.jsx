@@ -1,3 +1,5 @@
+const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
+
 export default function StockModule({
   businessTab, setBusinessTab, storeCategories, storeSubCategory, setStoreSubCategory,
   birdSubTab, setBirdSubTab, bizSubView, setBizSubView, setIsSharedModalOpen,
@@ -151,7 +153,7 @@ export default function StockModule({
                     <div style={{ display: 'flex', gap: '8px' }}>
                       <button onClick={() => { setSelectedPairForClutch(pair); setIsClutchModalOpen(true); }} style={{ background: '#34d399', border: 'none', padding: '4px 10px', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold', fontSize: '12px', color: '#030712' }}>+ Add Egg / Clutch</button>
                       <button onClick={() => {
-                        if(window.confirm('Delete pair?')) fetch(`http://localhost:5000/api/bird-breeding/pairs/${pair.id}`, { method: 'DELETE' }).then(fetchData);
+                        if(window.confirm('Delete pair?')) fetch(`${API_URL}/api/bird-breeding/pairs/${pair.id}`, { method: 'DELETE' }).then(fetchData);
                       }} style={{ background: '#f87171', border: 'none', padding: '4px 8px', borderRadius: '4px', cursor: 'pointer', color: '#030712', fontWeight: 'bold', fontSize: '12px' }}>🗑️</button>
                     </div>
                   </div>
@@ -199,7 +201,7 @@ export default function StockModule({
                               <td style={{ padding: '6px', color: '#34d399', fontWeight: 'bold' }}>{c.babies_hatched}</td>
                               <td style={{ padding: '6px' }}>
                                 <button onClick={() => {
-                                  if(window.confirm('Delete clutch?')) fetch(`http://localhost:5000/api/bird-breeding/clutches/${c.id}`, { method: 'DELETE' }).then(fetchData);
+                                  if(window.confirm('Delete clutch?')) fetch(`${API_URL}/api/bird-breeding/clutches/${c.id}`, { method: 'DELETE' }).then(fetchData);
                                 }} style={{ background: '#f87171', border: 'none', padding: '2px 6px', borderRadius: '3px', cursor: 'pointer', color: '#030712', fontSize: '10px' }}>🗑️</button>
                               </td>
                             </tr>

@@ -8,6 +8,8 @@ import BudgetModal from './modals/BudgetModal';
 import PairModal from './modals/PairModal';
 import ClutchModal from './modals/ClutchModal';
 
+const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
+
 function App() {
   const [activeModule, setActiveModule] = useState('dashboard');
   const [financeTab, setFinanceTab] = useState('transactions');
@@ -58,7 +60,7 @@ function App() {
   const [clutchForm, setClutchForm] = useState({ lay_date: new Date().toISOString().split('T')[0], total_eggs: '', fertile_eggs: '', dead_in_shell: '', babies_hatched: '', notes: '' });
 
   const fetchData = () => {
-    fetch('http://localhost:5000/api/accounts').then(r => r.json()).then(d => {
+    fetch(`${API_URL}/api/accounts`).then(r => r.json()).then(d => {
       const accs = d.accounts || [];
       setAccounts(accs);
       if (accs.length > 0) {
@@ -70,13 +72,13 @@ function App() {
       }
     }).catch(() => {});
 
-    fetch('http://localhost:5000/api/transactions').then(r => r.json()).then(d => setTransactions(d.transactions || [])).catch(() => {});
-    fetch('http://localhost:5000/api/budgets').then(r => r.json()).then(d => setBudgets(d.budgets || [])).catch(() => {});
-    fetch('http://localhost:5000/api/bird-breeding').then(r => r.json()).then(d => {
+    fetch(`${API_URL}/api/transactions`).then(r => r.json()).then(d => setTransactions(d.transactions || [])).catch(() => {});
+    fetch(`${API_URL}/api/budgets`).then(r => r.json()).then(d => setBudgets(d.budgets || [])).catch(() => {});
+    fetch(`${API_URL}/api/bird-breeding`).then(r => r.json()).then(d => {
       setBirdPairs(d.pairs || []);
       setBirdClutches(d.clutches || []);
     }).catch(() => {});
-    fetch('http://localhost:5000/api/erp/items').then(r => r.json()).then(d => {
+    fetch(`${API_URL}/api/erp/items`).then(r => r.json()).then(d => {
       setStockItems(d.items || []);
       setStockEntries(d.entries || []);
     }).catch(() => {});
@@ -158,7 +160,7 @@ function App() {
           filteredItems={filteredItems} filteredEntries={filteredEntries} birdPairs={birdPairs} birdClutches={birdClutches}
           birdStockItems={birdStockItems} setIsPairModalOpen={setIsPairModalOpen} setSelectedPairForClutch={setSelectedPairForClutch}
           setIsClutchModalOpen={setIsClutchModalOpen} setViewingItem={setViewingItem} setIsViewModalOpen={setIsViewModalOpen}
-          handleDeleteEntry={(id) => { if(window.confirm("Delete entry?")) fetch(`http://localhost:5000/api/erp/entries/${id}`, { method: 'DELETE' }).then(fetchData); }}
+          handleDeleteEntry={(id) => { if(window.confirm("Delete entry?")) fetch(`${API_URL}/api/erp/entries/${id}`, { method: 'DELETE' }).then(fetchData); }}
           fetchData={fetchData}
         />
       )}
@@ -169,7 +171,7 @@ function App() {
         formData={formData} setFormData={setFormData} accounts={accounts} expenseCategories={expenseCategories} incomeCategories={incomeCategories}
         onSubmit={e => {
           e.preventDefault();
-          const url = editingTransaction ? `http://localhost:5000/api/transactions/${editingTransaction.id}` : 'http://localhost:5000/api/transactions';
+          const url = editingTransaction ? `${API_URL}/api/transactions/${editingTransaction.id}` : `${API_URL}/api/transactions`;
           fetch(url, { method: editingTransaction ? 'PUT' : 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(formData) })
             .then(() => { setIsModalOpen(false); fetchData(); });
         }}
@@ -180,7 +182,7 @@ function App() {
         entryForm={entryForm} setEntryForm={setEntryForm} currentSubCat={currentSubCat} accounts={accounts}
         onSubmit={e => {
           e.preventDefault();
-          const url = editingEntry ? `http://localhost:5000/api/erp/entries/${editingEntry.id}` : 'http://localhost:5000/api/erp/entries';
+          const url = editingEntry ? `${API_URL}/api/erp/entries/${editingEntry.id}` : `${API_URL}/api/erp/entries`;
           fetch(url, {
             method: editingEntry ? 'PUT' : 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -194,7 +196,7 @@ function App() {
         setSharedForm={setSharedForm} currentSubCat={currentSubCat} filteredItems={filteredItems} accounts={accounts}
         onSubmit={e => {
           e.preventDefault();
-          fetch('http://localhost:5000/api/erp/shared-expense', {
+          fetch(`${API_URL}/api/erp/shared-expense`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ ...sharedForm, business_type: businessTab, sub_category: currentSubCat })
@@ -210,7 +212,7 @@ function App() {
         setBudgetForm={setBudgetForm} expenseCategories={expenseCategories}
         onSubmit={e => {
           e.preventDefault();
-          fetch('http://localhost:5000/api/budgets', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(budgetForm) })
+          fetch(`${API_URL}/api/budgets`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(budgetForm) })
             .then(() => { setIsBudgetModalOpen(false); fetchData(); });
         }}
       />
@@ -220,7 +222,7 @@ function App() {
         setPairForm={setPairForm} birdStockItems={birdStockItems}
         onSubmit={e => {
           e.preventDefault();
-          fetch('http://localhost:5000/api/bird-breeding/pairs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(pairForm) })
+          fetch(`${API_URL}/api/bird-breeding/pairs`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(pairForm) })
             .then(() => { setIsPairModalOpen(false); fetchData(); });
         }}
       />
@@ -230,7 +232,7 @@ function App() {
         setClutchForm={setClutchForm} selectedPairForClutch={selectedPairForClutch}
         onSubmit={e => {
           e.preventDefault();
-          fetch('http://localhost:5000/api/bird-breeding/clutches', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...clutchForm, pair_id: selectedPairForClutch.id }) })
+          fetch(`${API_URL}/api/bird-breeding/clutches`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...clutchForm, pair_id: selectedPairForClutch.id }) })
             .then(() => { setIsClutchModalOpen(false); fetchData(); });
         }}
       />
@@ -241,7 +243,7 @@ function App() {
             <h3 style={{ marginTop: 0 }}>Transfer</h3>
             <form onSubmit={e => {
               e.preventDefault();
-              fetch('http://localhost:5000/api/transfer', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(transferForm) })
+              fetch(`${API_URL}/api/transfer`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(transferForm) })
                 .then(() => { setIsTransferModalOpen(false); fetchData(); });
             }}>
               <div className="grid-2">

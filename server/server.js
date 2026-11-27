@@ -1,202 +1,363 @@
+require('dotenv').config();
 const express = require('express');
-const sqlite3 = require('sqlite3').verbose();
+const { Pool } = require('pg');
 const cors = require('cors');
 const bodyParser = require('body-parser');
 
 const app = express();
-const PORT = 5000;
+const PORT = process.env.PORT || 5000;
 
 app.use(cors());
 app.use(express.json());
 app.use(bodyParser.json());
 
-const db = new sqlite3.Database('./database.db', (err) => {
-    if (err) console.error('Database connection error:', err.message);
-    else console.log('Connected to local SQLite database (database.db).');
+const connectionString = process.env.DATABASE_URL;
+if (!connectionString) {
+    console.error('Missing DATABASE_URL environment variable.');
+    process.exit(1);
+}
+
+const pool = new Pool({
+    connectionString,
+    ssl: { rejectUnauthorized: false }
 });
 
-db.serialize(() => {
-    db.run(`CREATE TABLE IF NOT EXISTS category_budgets (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        category TEXT UNIQUE,
-        budget_limit REAL DEFAULT 0
-    )`);
+async function initDatabase() {
+    const client = await pool.connect();
+    try {
+        await client.query(`
+            CREATE TABLE IF NOT EXISTS category_budgets (
+                id SERIAL PRIMARY KEY,
+                category TEXT UNIQUE,
+                budget_limit DOUBLE PRECISION DEFAULT 0
+            );
+        `);
 
-    db.run(`CREATE TABLE IF NOT EXISTS accounts (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        name TEXT,
-        balance REAL DEFAULT 0
-    )`);
+        await client.query(`
+            CREATE TABLE IF NOT EXISTS accounts (
+                id SERIAL PRIMARY KEY,
+                name TEXT,
+                balance DOUBLE PRECISION DEFAULT 0
+            );
+        `);
 
-    db.run(`CREATE TABLE IF NOT EXISTS transactions (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        date TEXT,
-        type TEXT,
-        amount REAL,
-        description TEXT,
-        category TEXT,
-        account_id INTEGER,
-        FOREIGN KEY(account_id) REFERENCES accounts(id)
-    )`);
+        await client.query(`
+            CREATE TABLE IF NOT EXISTS transactions (
+                id SERIAL PRIMARY KEY,
+                date TEXT,
+                type TEXT,
+                amount DOUBLE PRECISION,
+                description TEXT,
+                category TEXT,
+                account_id INTEGER REFERENCES accounts(id)
+            );
+        `);
 
-    db.run(`CREATE TABLE IF NOT EXISTS bird_breeding_pairs (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        cage_no TEXT,
-        male_code TEXT,
-        female_code TEXT,
-        mutation TEXT,
-        start_date TEXT,
-        notes TEXT
-    )`);
+        await client.query(`
+            CREATE TABLE IF NOT EXISTS bird_breeding_pairs (
+                id SERIAL PRIMARY KEY,
+                cage_no TEXT,
+                male_code TEXT,
+                female_code TEXT,
+                mutation TEXT,
+                start_date TEXT,
+                notes TEXT
+            );
+        `);
 
-    db.run(`CREATE TABLE IF NOT EXISTS bird_clutches (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        pair_id INTEGER,
-        lay_date TEXT,
-        total_eggs INTEGER,
-        fertile_eggs INTEGER,
-        dead_in_shell INTEGER,
-        babies_hatched INTEGER,
-        notes TEXT,
-        FOREIGN KEY(pair_id) REFERENCES bird_breeding_pairs(id)
-    )`);
+        await client.query(`
+            CREATE TABLE IF NOT EXISTS bird_clutches (
+                id SERIAL PRIMARY KEY,
+                pair_id INTEGER REFERENCES bird_breeding_pairs(id) ON DELETE CASCADE,
+                lay_date TEXT,
+                total_eggs INTEGER,
+                fertile_eggs INTEGER,
+                dead_in_shell INTEGER,
+                babies_hatched INTEGER,
+                notes TEXT
+            );
+        `);
 
-    db.run(`CREATE TABLE IF NOT EXISTS stock_entries (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        date TEXT NOT NULL,
-        code TEXT NOT NULL,
-        entry_type TEXT NOT NULL, 
-        qty INTEGER NOT NULL,
-        amount REAL DEFAULT 0, 
-        account_id INTEGER,
-        business_type TEXT DEFAULT 'Store',
-        sub_category TEXT DEFAULT 'Perfume',
-        notes TEXT
-    )`);
+        await client.query(`
+            CREATE TABLE IF NOT EXISTS stock_entries (
+                id SERIAL PRIMARY KEY,
+                date TEXT NOT NULL,
+                code TEXT NOT NULL,
+                entry_type TEXT NOT NULL,
+                qty INTEGER NOT NULL,
+                amount DOUBLE PRECISION DEFAULT 0,
+                account_id INTEGER,
+                business_type TEXT DEFAULT 'Store',
+                sub_category TEXT DEFAULT 'Perfume',
+                notes TEXT
+            );
+        `);
 
-    const defaultAccounts = [
-        'Wallet', 'B/Wallet', 'Indrive', 'Jazz Cash', 
-        'Bond', 'Qurbani', 'Kameti', 'Money Box', 'Business',
-        'Bank Account', 'Easypaisa', 'Meezan Bank', 'HBL Account', 'Store Drawer'
-    ];
+        const defaultAccounts = [
+            'Wallet', 'B/Wallet', 'Indrive', 'Jazz Cash',
+            'Bond', 'Qurbani', 'Kameti', 'Money Box', 'Business',
+            'Bank Account', 'Easypaisa', 'Meezan Bank', 'HBL Account', 'Store Drawer'
+        ];
 
-    defaultAccounts.forEach(acc => {
-        db.run(`INSERT INTO accounts (name, balance) SELECT ?, 0 WHERE NOT EXISTS (SELECT 1 FROM accounts WHERE name = ?)`, [acc, acc]);
-    });
-});
+        for (const acc of defaultAccounts) {
+            const existing = await client.query('SELECT 1 FROM accounts WHERE name = $1 LIMIT 1', [acc]);
+            if (existing.rowCount === 0) {
+                await client.query('INSERT INTO accounts (name, balance) VALUES ($1, 0)', [acc]);
+            }
+        }
+
+        console.log('Connected to PostgreSQL database.');
+    } finally {
+        client.release();
+    }
+}
 
 // --- FINANCE ROUTES ---
-app.get('/api/accounts', (req, res) => {
-    db.all("SELECT * FROM accounts", [], (err, rows) => res.json({ accounts: rows }));
-});
-app.get('/api/transactions', (req, res) => {
-    db.all("SELECT * FROM transactions ORDER BY date DESC, id DESC", [], (err, rows) => res.json({ transactions: rows }));
-});
-
-app.get('/api/budgets', (req, res) => {
-    db.all("SELECT * FROM category_budgets", [], (err, rows) => res.json({ budgets: rows }));
-});
-app.post('/api/budgets', (req, res) => {
-    const { category, budget_limit } = req.body;
-    db.run(`INSERT INTO category_budgets (category, budget_limit) VALUES (?, ?) 
-            ON CONFLICT(category) DO UPDATE SET budget_limit = ?`, 
-        [category, Number(budget_limit) || 0, Number(budget_limit) || 0], () => {
-        res.json({ message: "Budget saved!" });
-    });
+app.get('/api/accounts', async (req, res) => {
+    try {
+        const result = await pool.query('SELECT * FROM accounts ORDER BY id ASC');
+        res.json({ accounts: result.rows });
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
 });
 
-app.post('/api/transactions', (req, res) => {
-    const { date, type, amount, description, category, account_id } = req.body;
-    const numAmount = Number(amount) || 0;
-    const accId = Number(account_id) || 1;
-    db.run(`INSERT INTO transactions (date, type, amount, description, category, account_id) VALUES (?, ?, ?, ?, ?, ?)`, 
-        [date || new Date().toISOString().split('T')[0], type || 'EXPENSE', numAmount, description || '', category || 'Others', accId], function(err) {
-        const balanceChange = type === 'INCOME' ? numAmount : -numAmount;
-        db.run(`UPDATE accounts SET balance = balance + ? WHERE id = ?`, [balanceChange, accId], () => res.json({ message: "Recorded!", id: this.lastID }));
-    });
+app.get('/api/transactions', async (req, res) => {
+    try {
+        const result = await pool.query('SELECT * FROM transactions ORDER BY date DESC, id DESC');
+        res.json({ transactions: result.rows });
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
 });
 
-app.put('/api/transactions/:id', (req, res) => {
-    const { id } = req.params;
-    const { date, type, amount, description, category, account_id } = req.body;
-    db.get("SELECT * FROM transactions WHERE id = ?", [id], (err, oldRow) => {
-        if (!oldRow) return res.status(404).json({ error: "Not found" });
-        const rev = oldRow.type === 'INCOME' ? -oldRow.amount : oldRow.amount;
-        db.run(`UPDATE accounts SET balance = balance + ? WHERE id = ?`, [rev, oldRow.account_id], () => {
-            const newAmt = Number(amount) || 0;
-            const newChange = type === 'INCOME' ? newAmt : -newAmt;
-            db.run(`UPDATE accounts SET balance = balance + ? WHERE id = ?`, [newChange, account_id], () => {
-                db.run(`UPDATE transactions SET date=?, type=?, amount=?, description=?, category=?, account_id=? WHERE id=?`,
-                    [date, type, newAmt, description, category, account_id, id], () => res.json({ message: "Updated!" }));
-            });
-        });
-    });
+app.get('/api/budgets', async (req, res) => {
+    try {
+        const result = await pool.query('SELECT * FROM category_budgets ORDER BY id ASC');
+        res.json({ budgets: result.rows });
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
 });
 
-app.delete('/api/transactions/:id', (req, res) => {
-    db.get("SELECT * FROM transactions WHERE id = ?", [req.params.id], (err, row) => {
-        if (!row) return res.status(404).json({ error: "Not found" });
-        const rev = row.type === 'INCOME' ? -row.amount : row.amount;
-        db.run(`UPDATE accounts SET balance = balance + ? WHERE id = ?`, [rev, row.account_id], () => {
-            db.run("DELETE FROM transactions WHERE id = ?", [req.params.id], () => res.json({ message: "Deleted!" }));
-        });
-    });
+app.post('/api/budgets', async (req, res) => {
+    try {
+        const { category, budget_limit } = req.body;
+        const limitVal = Number(budget_limit) || 0;
+        await pool.query(
+            `INSERT INTO category_budgets (category, budget_limit) VALUES ($1, $2)
+             ON CONFLICT(category) DO UPDATE SET budget_limit = EXCLUDED.budget_limit`,
+            [category, limitVal]
+        );
+        res.json({ message: 'Budget saved!' });
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
 });
 
-app.post('/api/transfer', (req, res) => {
-    const { date, amount, from_account_id, to_account_id, description } = req.body;
-    const amt = Number(amount) || 0;
-    db.run(`UPDATE accounts SET balance = balance - ? WHERE id = ?`, [amt, from_account_id], () => {
-        db.run(`UPDATE accounts SET balance = balance + ? WHERE id = ?`, [amt, to_account_id], () => {
-            const dt = date || new Date().toISOString().split('T')[0];
-            db.run(`INSERT INTO transactions (date, type, amount, description, category, account_id) VALUES (?, 'EXPENSE', ?, ?, 'Transfer', ?)`, [dt, amt, `Out: ${description}`, from_account_id]);
-            db.run(`INSERT INTO transactions (date, type, amount, description, category, account_id) VALUES (?, 'INCOME', ?, ?, 'Transfer', ?)`, [dt, amt, `In: ${description}`, to_account_id], () => res.json({ message: "Transferred!" }));
-        });
-    });
+app.post('/api/transactions', async (req, res) => {
+    const client = await pool.connect();
+    try {
+        const { date, type, amount, description, category, account_id } = req.body;
+        const numAmount = Number(amount) || 0;
+        const accId = Number(account_id) || 1;
+        const txType = type || 'EXPENSE';
+        const txDate = date || new Date().toISOString().split('T')[0];
+
+        await client.query('BEGIN');
+        const insertRes = await client.query(
+            `INSERT INTO transactions (date, type, amount, description, category, account_id)
+             VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
+            [txDate, txType, numAmount, description || '', category || 'Others', accId]
+        );
+        const balanceChange = txType === 'INCOME' ? numAmount : -numAmount;
+        await client.query('UPDATE accounts SET balance = balance + $1 WHERE id = $2', [balanceChange, accId]);
+        await client.query('COMMIT');
+
+        res.json({ message: 'Recorded!', id: insertRes.rows[0].id });
+    } catch (err) {
+        await client.query('ROLLBACK');
+        res.status(500).json({ error: err.message });
+    } finally {
+        client.release();
+    }
+});
+
+app.put('/api/transactions/:id', async (req, res) => {
+    const client = await pool.connect();
+    try {
+        const { id } = req.params;
+        const { date, type, amount, description, category, account_id } = req.body;
+
+        await client.query('BEGIN');
+        const oldRes = await client.query('SELECT * FROM transactions WHERE id = $1', [id]);
+        if (oldRes.rowCount === 0) {
+            await client.query('ROLLBACK');
+            return res.status(404).json({ error: 'Not found' });
+        }
+        const oldRow = oldRes.rows[0];
+        const rev = oldRow.type === 'INCOME' ? -Number(oldRow.amount) : Number(oldRow.amount);
+        await client.query('UPDATE accounts SET balance = balance + $1 WHERE id = $2', [rev, oldRow.account_id]);
+
+        const newAmt = Number(amount) || 0;
+        const newType = type || oldRow.type;
+        const newAccId = Number(account_id) || oldRow.account_id;
+        const newChange = newType === 'INCOME' ? newAmt : -newAmt;
+
+        await client.query('UPDATE accounts SET balance = balance + $1 WHERE id = $2', [newChange, newAccId]);
+        await client.query(
+            `UPDATE transactions SET date = $1, type = $2, amount = $3, description = $4, category = $5, account_id = $6
+             WHERE id = $7`,
+            [date, newType, newAmt, description, category, newAccId, id]
+        );
+        await client.query('COMMIT');
+
+        res.json({ message: 'Updated!' });
+    } catch (err) {
+        await client.query('ROLLBACK');
+        res.status(500).json({ error: err.message });
+    } finally {
+        client.release();
+    }
+});
+
+app.delete('/api/transactions/:id', async (req, res) => {
+    const client = await pool.connect();
+    try {
+        await client.query('BEGIN');
+        const rowRes = await client.query('SELECT * FROM transactions WHERE id = $1', [req.params.id]);
+        if (rowRes.rowCount === 0) {
+            await client.query('ROLLBACK');
+            return res.status(404).json({ error: 'Not found' });
+        }
+        const row = rowRes.rows[0];
+        const rev = row.type === 'INCOME' ? -Number(row.amount) : Number(row.amount);
+        await client.query('UPDATE accounts SET balance = balance + $1 WHERE id = $2', [rev, row.account_id]);
+        await client.query('DELETE FROM transactions WHERE id = $1', [req.params.id]);
+        await client.query('COMMIT');
+
+        res.json({ message: 'Deleted!' });
+    } catch (err) {
+        await client.query('ROLLBACK');
+        res.status(500).json({ error: err.message });
+    } finally {
+        client.release();
+    }
+});
+
+app.post('/api/transfer', async (req, res) => {
+    const client = await pool.connect();
+    try {
+        const { date, amount, from_account_id, to_account_id, description } = req.body;
+        const amt = Number(amount) || 0;
+        const fromId = Number(from_account_id);
+        const toId = Number(to_account_id);
+        const dt = date || new Date().toISOString().split('T')[0];
+
+        await client.query('BEGIN');
+        await client.query('UPDATE accounts SET balance = balance - $1 WHERE id = $2', [amt, fromId]);
+        await client.query('UPDATE accounts SET balance = balance + $1 WHERE id = $2', [amt, toId]);
+        await client.query(
+            `INSERT INTO transactions (date, type, amount, description, category, account_id)
+             VALUES ($1, 'EXPENSE', $2, $3, 'Transfer', $4)`,
+            [dt, amt, `Out: ${description || ''}`, fromId]
+        );
+        await client.query(
+            `INSERT INTO transactions (date, type, amount, description, category, account_id)
+             VALUES ($1, 'INCOME', $2, $3, 'Transfer', $4)`,
+            [dt, amt, `In: ${description || ''}`, toId]
+        );
+        await client.query('COMMIT');
+
+        res.json({ message: 'Transferred!' });
+    } catch (err) {
+        await client.query('ROLLBACK');
+        res.status(500).json({ error: err.message });
+    } finally {
+        client.release();
+    }
 });
 
 // --- BIRD BREEDING & CLUTCH ROUTES ---
-app.get('/api/bird-breeding', (req, res) => {
-    db.all("SELECT * FROM bird_breeding_pairs ORDER BY id DESC", [], (err, pairs) => {
-        db.all("SELECT * FROM bird_clutches ORDER BY id DESC", [], (err2, clutches) => {
-            res.json({ pairs, clutches });
-        });
-    });
+app.get('/api/bird-breeding', async (req, res) => {
+    try {
+        const pairsRes = await pool.query('SELECT * FROM bird_breeding_pairs ORDER BY id DESC');
+        const clutchesRes = await pool.query('SELECT * FROM bird_clutches ORDER BY id DESC');
+        res.json({ pairs: pairsRes.rows, clutches: clutchesRes.rows });
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
 });
 
-app.post('/api/bird-breeding/pairs', (req, res) => {
-    const { cage_no, male_code, female_code, mutation, start_date, notes } = req.body;
-    db.run(`INSERT INTO bird_breeding_pairs (cage_no, male_code, female_code, mutation, start_date, notes) VALUES (?, ?, ?, ?, ?, ?)`,
-        [cage_no || '', male_code || '', female_code || '', mutation || '', start_date || new Date().toISOString().split('T')[0], notes || ''], function(err) {
-        res.json({ message: "Pair added!", id: this.lastID });
-    });
+app.post('/api/bird-breeding/pairs', async (req, res) => {
+    try {
+        const { cage_no, male_code, female_code, mutation, start_date, notes } = req.body;
+        const result = await pool.query(
+            `INSERT INTO bird_breeding_pairs (cage_no, male_code, female_code, mutation, start_date, notes)
+             VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
+            [cage_no || '', male_code || '', female_code || '', mutation || '', start_date || new Date().toISOString().split('T')[0], notes || '']
+        );
+        res.json({ message: 'Pair added!', id: result.rows[0].id });
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
 });
 
-app.delete('/api/bird-breeding/pairs/:id', (req, res) => {
-    db.run(`DELETE FROM bird_breeding_pairs WHERE id = ?`, [req.params.id], () => {
-        db.run(`DELETE FROM bird_clutches WHERE pair_id = ?`, [req.params.id], () => res.json({ message: "Deleted!" }));
-    });
+app.delete('/api/bird-breeding/pairs/:id', async (req, res) => {
+    const client = await pool.connect();
+    try {
+        await client.query('BEGIN');
+        await client.query('DELETE FROM bird_clutches WHERE pair_id = $1', [req.params.id]);
+        await client.query('DELETE FROM bird_breeding_pairs WHERE id = $1', [req.params.id]);
+        await client.query('COMMIT');
+        res.json({ message: 'Deleted!' });
+    } catch (err) {
+        await client.query('ROLLBACK');
+        res.status(500).json({ error: err.message });
+    } finally {
+        client.release();
+    }
 });
 
-app.post('/api/bird-breeding/clutches', (req, res) => {
-    const { pair_id, lay_date, total_eggs, fertile_eggs, dead_in_shell, babies_hatched, notes } = req.body;
-    db.run(`INSERT INTO bird_clutches (pair_id, lay_date, total_eggs, fertile_eggs, dead_in_shell, babies_hatched, notes) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-        [pair_id, lay_date || new Date().toISOString().split('T')[0], Number(total_eggs) || 0, Number(fertile_eggs) || 0, Number(dead_in_shell) || 0, Number(babies_hatched) || 0, notes || ''], function(err) {
-        res.json({ message: "Clutch recorded!" });
-    });
+app.post('/api/bird-breeding/clutches', async (req, res) => {
+    try {
+        const { pair_id, lay_date, total_eggs, fertile_eggs, dead_in_shell, babies_hatched, notes } = req.body;
+        await pool.query(
+            `INSERT INTO bird_clutches (pair_id, lay_date, total_eggs, fertile_eggs, dead_in_shell, babies_hatched, notes)
+             VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+            [
+                pair_id,
+                lay_date || new Date().toISOString().split('T')[0],
+                Number(total_eggs) || 0,
+                Number(fertile_eggs) || 0,
+                Number(dead_in_shell) || 0,
+                Number(babies_hatched) || 0,
+                notes || ''
+            ]
+        );
+        res.json({ message: 'Clutch recorded!' });
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
 });
 
-app.delete('/api/bird-breeding/clutches/:id', (req, res) => {
-    db.run(`DELETE FROM bird_clutches WHERE id = ?`, [req.params.id], () => res.json({ message: "Deleted!" }));
+app.delete('/api/bird-breeding/clutches/:id', async (req, res) => {
+    try {
+        await pool.query('DELETE FROM bird_clutches WHERE id = $1', [req.params.id]);
+        res.json({ message: 'Deleted!' });
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
 });
 
 // --- MASTER STOCK & ENTRIES ---
-app.get('/api/erp/items', (req, res) => {
-    db.all("SELECT * FROM stock_entries", [], (err, entries) => {
-        if (err) return res.status(500).json({ error: err.message });
+app.get('/api/erp/items', async (req, res) => {
+    try {
+        const result = await pool.query('SELECT * FROM stock_entries ORDER BY id ASC');
+        const entries = result.rows;
 
         const uniqueMap = new Map();
-        entries.forEach(e => {
+        entries.forEach((e) => {
             const key = `${e.business_type}_${e.sub_category}_${e.code}`;
             if (!uniqueMap.has(key)) {
                 uniqueMap.set(key, {
@@ -209,12 +370,14 @@ app.get('/api/erp/items', (req, res) => {
 
         const items = Array.from(uniqueMap.values());
 
-        const processedItems = items.map(item => {
-            const itemEntries = entries.filter(e => e.code === item.code && e.business_type === item.business_type && e.sub_category === item.sub_category);
-            const pur = itemEntries.filter(e => e.entry_type === 'PURCHASE');
-            const sale = itemEntries.filter(e => e.entry_type === 'SALE');
-            const death = itemEntries.filter(e => e.entry_type === 'DEATH');
-            const shared = itemEntries.filter(e => e.entry_type === 'SHARED_EXPENSE');
+        const processedItems = items.map((item) => {
+            const itemEntries = entries.filter(
+                (e) => e.code === item.code && e.business_type === item.business_type && e.sub_category === item.sub_category
+            );
+            const pur = itemEntries.filter((e) => e.entry_type === 'PURCHASE');
+            const sale = itemEntries.filter((e) => e.entry_type === 'SALE');
+            const death = itemEntries.filter((e) => e.entry_type === 'DEATH');
+            const shared = itemEntries.filter((e) => e.entry_type === 'SHARED_EXPENSE');
 
             const purchase_qty = pur.reduce((s, e) => s + Number(e.qty), 0);
             const sale_qty = sale.reduce((s, e) => s + Number(e.qty), 0);
@@ -226,7 +389,7 @@ app.get('/api/erp/items', (req, res) => {
             const total_cost = base_purchase_amount + shared_amount;
 
             const sale_amount = sale.reduce((s, e) => s + Number(e.amount), 0);
-            const total_qty_ever = purchase_qty > 0 ? purchase_qty : 1; 
+            const total_qty_ever = purchase_qty > 0 ? purchase_qty : 1;
             const cost_per_unit = total_cost / total_qty_ever;
             const death_loss = death_qty * cost_per_unit;
             const net_profit = sale_amount - (sale_qty * cost_per_unit);
@@ -234,19 +397,19 @@ app.get('/api/erp/items', (req, res) => {
             const firstPur = pur[0] || {};
             const firstSale = sale[0] || {};
 
-            return { 
-                ...item, 
-                id: item.code, 
-                purchase_qty, 
-                sale_qty, 
-                death: death_qty, 
-                stock, 
-                purchase_amount: total_cost, 
+            return {
+                ...item,
+                id: item.code,
+                purchase_qty,
+                sale_qty,
+                death: death_qty,
+                stock,
+                purchase_amount: total_cost,
                 base_purchase_amount,
                 shared_amount,
-                sale_amount, 
-                avg_cost: cost_per_unit, 
-                death_loss, 
+                sale_amount,
+                avg_cost: cost_per_unit,
+                death_loss,
                 net_profit,
                 purchase_date: firstPur.date || '-',
                 purchase_price: firstPur.amount || 0,
@@ -256,110 +419,168 @@ app.get('/api/erp/items', (req, res) => {
         });
 
         res.json({ items: processedItems, entries });
-    });
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
 });
 
-app.post('/api/erp/entries', (req, res) => {
-    const { date, code, entry_type, qty, amount, account_id, notes, business_type, sub_category } = req.body;
-    const numQty = Number(qty) || 0;
-    const numAmt = Number(amount) || 0;
-    const dt = date || new Date().toISOString().split('T')[0];
-    const accId = Number(account_id) || 1;
-    const biz = business_type || 'Store';
-    const sub = biz === 'Store' ? (sub_category || 'Perfume') : biz;
+app.post('/api/erp/entries', async (req, res) => {
+    const client = await pool.connect();
+    try {
+        const { date, code, entry_type, qty, amount, account_id, notes, business_type, sub_category } = req.body;
+        const numQty = Number(qty) || 0;
+        const numAmt = Number(amount) || 0;
+        const dt = date || new Date().toISOString().split('T')[0];
+        const accId = Number(account_id) || 1;
+        const biz = business_type || 'Store';
+        const sub = biz === 'Store' ? (sub_category || 'Perfume') : biz;
 
-    db.run(`INSERT INTO stock_entries (date, code, entry_type, qty, amount, account_id, business_type, sub_category, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [dt, code, entry_type, numQty, numAmt, accId, biz, sub, notes || ''], function(err) {
-        if (err) return res.status(500).json({ error: err.message });
+        await client.query('BEGIN');
+        await client.query(
+            `INSERT INTO stock_entries (date, code, entry_type, qty, amount, account_id, business_type, sub_category, notes)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+            [dt, code, entry_type, numQty, numAmt, accId, biz, sub, notes || '']
+        );
 
         if (entry_type === 'PURCHASE' && numAmt > 0) {
-            db.run(`UPDATE accounts SET balance = balance - ? WHERE id = ?`, [numAmt, accId]);
-            db.run(`INSERT INTO transactions (date, type, amount, description, category, account_id) VALUES (?, 'EXPENSE', ?, ?, ?, ?)`,
-                [dt, numAmt, `Purchase (${sub}): ${code} (Qty: ${numQty})`, biz, accId]);
+            await client.query('UPDATE accounts SET balance = balance - $1 WHERE id = $2', [numAmt, accId]);
+            await client.query(
+                `INSERT INTO transactions (date, type, amount, description, category, account_id)
+                 VALUES ($1, 'EXPENSE', $2, $3, $4, $5)`,
+                [dt, numAmt, `Purchase (${sub}): ${code} (Qty: ${numQty})`, biz, accId]
+            );
         } else if (entry_type === 'SALE' && numAmt > 0) {
-            db.run(`UPDATE accounts SET balance = balance + ? WHERE id = ?`, [numAmt, accId]);
-            db.run(`INSERT INTO transactions (date, type, amount, description, category, account_id) VALUES (?, 'INCOME', ?, ?, ?, ?)`,
-                [dt, numAmt, `Sale (${sub}): ${code} (Qty: ${numQty})`, biz, accId]);
+            await client.query('UPDATE accounts SET balance = balance + $1 WHERE id = $2', [numAmt, accId]);
+            await client.query(
+                `INSERT INTO transactions (date, type, amount, description, category, account_id)
+                 VALUES ($1, 'INCOME', $2, $3, $4, $5)`,
+                [dt, numAmt, `Sale (${sub}): ${code} (Qty: ${numQty})`, biz, accId]
+            );
         }
-        res.json({ message: "Entry added!" });
-    });
+
+        await client.query('COMMIT');
+        res.json({ message: 'Entry added!' });
+    } catch (err) {
+        await client.query('ROLLBACK');
+        res.status(500).json({ error: err.message });
+    } finally {
+        client.release();
+    }
 });
 
-app.post('/api/erp/shared-expense', (req, res) => {
-    const { date, expense_type, title, total_amount, account_id, business_type, sub_category, selected_codes } = req.body;
-    const totalAmt = Number(total_amount) || 0;
-    const dt = date || new Date().toISOString().split('T')[0];
-    const accId = Number(account_id) || 1;
-    const biz = business_type || 'Store';
-    const sub = biz === 'Store' ? (sub_category || 'Perfume') : biz;
-    const expType = expense_type || 'Medicine';
+app.post('/api/erp/shared-expense', async (req, res) => {
+    const client = await pool.connect();
+    try {
+        const { date, expense_type, title, total_amount, account_id, business_type, sub_category, selected_codes } = req.body;
+        const totalAmt = Number(total_amount) || 0;
+        const dt = date || new Date().toISOString().split('T')[0];
+        const accId = Number(account_id) || 1;
+        const biz = business_type || 'Store';
+        const sub = biz === 'Store' ? (sub_category || 'Perfume') : biz;
+        const expType = expense_type || 'Medicine';
 
-    db.all("SELECT * FROM stock_entries", [], (err, entries) => {
-        if (err) return res.status(500).json({ error: err.message });
-
+        const entriesRes = await client.query('SELECT * FROM stock_entries');
         const uniqueCodes = new Set();
-        entries.forEach(e => {
+        entriesRes.rows.forEach((e) => {
             if (e.business_type === biz && e.sub_category === sub) {
                 uniqueCodes.add(e.code);
             }
         });
 
-        let targetCodes = selected_codes && selected_codes.length > 0 ? selected_codes : Array.from(uniqueCodes);
-
+        const targetCodes = selected_codes && selected_codes.length > 0 ? selected_codes : Array.from(uniqueCodes);
         if (targetCodes.length === 0) {
-            return res.status(400).json({ error: "Pehle is category mein koi item code add karein!" });
+            return res.status(400).json({ error: 'Pehle is category mein koi item code add karein!' });
         }
 
         const sharePerCode = totalAmt / targetCodes.length;
 
-        targetCodes.forEach(code => {
-            db.run(`INSERT INTO stock_entries (date, code, entry_type, qty, amount, account_id, business_type, sub_category, notes) VALUES (?, ?, 'SHARED_EXPENSE', 0, ?, ?, ?, ?, ?)`,
-                [dt, code, sharePerCode, accId, biz, sub, `[${expType}] ${title}`]);
-        });
-
-        if (totalAmt > 0) {
-            db.run(`UPDATE accounts SET balance = balance - ? WHERE id = ?`, [totalAmt, accId]);
-            db.run(`INSERT INTO transactions (date, type, amount, description, category, account_id) VALUES (?, 'EXPENSE', ?, ?, ?, ?)`,
-                [dt, totalAmt, `${expType} (${sub}): ${title} (Divided on ${targetCodes.join(', ')})`, biz, accId]);
+        await client.query('BEGIN');
+        for (const code of targetCodes) {
+            await client.query(
+                `INSERT INTO stock_entries (date, code, entry_type, qty, amount, account_id, business_type, sub_category, notes)
+                 VALUES ($1, $2, 'SHARED_EXPENSE', 0, $3, $4, $5, $6, $7)`,
+                [dt, code, sharePerCode, accId, biz, sub, `[${expType}] ${title}`]
+            );
         }
 
-        res.json({ message: "Expense divided successfully!" });
-    });
+        if (totalAmt > 0) {
+            await client.query('UPDATE accounts SET balance = balance - $1 WHERE id = $2', [totalAmt, accId]);
+            await client.query(
+                `INSERT INTO transactions (date, type, amount, description, category, account_id)
+                 VALUES ($1, 'EXPENSE', $2, $3, $4, $5)`,
+                [dt, totalAmt, `${expType} (${sub}): ${title} (Divided on ${targetCodes.join(', ')})`, biz, accId]
+            );
+        }
+
+        await client.query('COMMIT');
+        res.json({ message: 'Expense divided successfully!' });
+    } catch (err) {
+        await client.query('ROLLBACK');
+        res.status(500).json({ error: err.message });
+    } finally {
+        client.release();
+    }
 });
 
-app.put('/api/erp/entries/:id', (req, res) => {
-    const { id } = req.params;
-    const { date, code, entry_type, qty, amount, account_id, notes } = req.body;
-    db.run(`UPDATE stock_entries SET date=?, code=?, entry_type=?, qty=?, amount=?, account_id=?, notes=? WHERE id=?`,
-        [date, code, entry_type, Number(qty) || 0, Number(amount) || 0, account_id, notes, id], () => {
-        res.json({ message: "Entry updated!" });
-    });
+app.put('/api/erp/entries/:id', async (req, res) => {
+    try {
+        const { id } = req.params;
+        const { date, code, entry_type, qty, amount, account_id, notes } = req.body;
+        await pool.query(
+            `UPDATE stock_entries SET date = $1, code = $2, entry_type = $3, qty = $4, amount = $5, account_id = $6, notes = $7
+             WHERE id = $8`,
+            [date, code, entry_type, Number(qty) || 0, Number(amount) || 0, account_id, notes, id]
+        );
+        res.json({ message: 'Entry updated!' });
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
 });
 
-// FIXED DELETE ROUTE FOR STOCK ENTRIES (Reverses account balance & deletes linked transaction)
-app.delete('/api/erp/entries/:id', (req, res) => {
-    const entryId = req.params.id;
-    db.get("SELECT * FROM stock_entries WHERE id = ?", [entryId], (err, entry) => {
-        if (!entry) return res.status(404).json({ error: "Entry not found" });
+app.delete('/api/erp/entries/:id', async (req, res) => {
+    const client = await pool.connect();
+    try {
+        const entryId = req.params.id;
+        await client.query('BEGIN');
+        const entryRes = await client.query('SELECT * FROM stock_entries WHERE id = $1', [entryId]);
+        if (entryRes.rowCount === 0) {
+            await client.query('ROLLBACK');
+            return res.status(404).json({ error: 'Entry not found' });
+        }
 
+        const entry = entryRes.rows[0];
         let balanceChange = 0;
         if (entry.entry_type === 'PURCHASE') {
-            balanceChange = Number(entry.amount) || 0; 
+            balanceChange = Number(entry.amount) || 0;
         } else if (entry.entry_type === 'SALE') {
-            balanceChange = -(Number(entry.amount) || 0); 
+            balanceChange = -(Number(entry.amount) || 0);
         }
 
         if (balanceChange !== 0) {
-            db.run(`UPDATE accounts SET balance = balance + ? WHERE id = ?`, [balanceChange, entry.account_id]);
+            await client.query('UPDATE accounts SET balance = balance + $1 WHERE id = $2', [balanceChange, entry.account_id]);
         }
 
-        db.run(`DELETE FROM transactions WHERE account_id = ? AND amount = ? AND description LIKE ?`, 
-            [entry.account_id, entry.amount, `%${entry.code}%`]);
+        await client.query(
+            'DELETE FROM transactions WHERE account_id = $1 AND amount = $2 AND description LIKE $3',
+            [entry.account_id, entry.amount, `%${entry.code}%`]
+        );
+        await client.query('DELETE FROM stock_entries WHERE id = $1', [entryId]);
+        await client.query('COMMIT');
 
-        db.run(`DELETE FROM stock_entries WHERE id = ?`, [entryId], () => {
-            res.json({ message: "Entry deleted successfully!" });
-        });
-    });
+        res.json({ message: 'Entry deleted successfully!' });
+    } catch (err) {
+        await client.query('ROLLBACK');
+        res.status(500).json({ error: err.message });
+    } finally {
+        client.release();
+    }
 });
 
-app.listen(PORT, () => console.log(`Server running at http://localhost:${PORT}`));
+initDatabase()
+    .then(() => {
+        app.listen(PORT, () => console.log(`Server running on port ${PORT}`));
+    })
+    .catch((err) => {
+        console.error('Database initialization failed:', err.message);
+        process.exit(1);
+    });

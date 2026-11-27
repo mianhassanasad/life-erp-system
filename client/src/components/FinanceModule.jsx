@@ -1,3 +1,5 @@
+const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
+
 export default function FinanceModule({
   financeTab, setFinanceTab, totalIncome, totalExpense, totalBalance,
   setIsBudgetModalOpen, setIsTransferModalOpen, setIsModalOpen, setEditingTransaction,
@@ -66,7 +68,7 @@ export default function FinanceModule({
                     setIsModalOpen(true);
                   }} style={{ background: '#38bdf8', border: 'none', padding: '4px 8px', borderRadius: '4px', cursor: 'pointer', color: '#030712', fontWeight: 'bold', fontSize: '11px' }}>✏️ Edit</button>
                   <button onClick={() => {
-                    if(window.confirm('Delete transaction?')) fetch(`http://localhost:5000/api/transactions/${t.id}`, { method: 'DELETE' }).then(fetchData);
+                    if(window.confirm('Delete transaction?')) fetch(`${API_URL}/api/transactions/${t.id}`, { method: 'DELETE' }).then(fetchData);
                   }} style={{ background: '#f87171', border: 'none', padding: '4px 8px', borderRadius: '4px', cursor: 'pointer', color: '#030712', fontWeight: 'bold', fontSize: '11px' }}>🗑️</button>
                 </div>
               </div>
