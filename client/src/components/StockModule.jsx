@@ -156,84 +156,191 @@ export default function StockModule({
           </div>
 
           {bizSubView === 'stock' && (
-            <div className="card" style={{ overflowX: 'auto', WebkitOverflowScrolling: 'touch', padding: 0 }}>
-              <table style={{ width: '100%', minWidth: '640px', borderCollapse: 'collapse', textAlign: 'center', fontSize: '13px' }}>
-                <thead>
-                  <tr style={{ background: '#1e3a8a', color: '#ffffff', borderBottom: '2px solid #3b82f6' }}>
-                    <th style={{ padding: '12px', textAlign: 'left', borderRight: '1px solid #1f2937' }}>code / Ring</th>
-                    <th style={{ padding: '12px', borderRight: '1px solid #1f2937' }}>Purchase Date & Price</th>
-                    <th style={{ padding: '12px', borderRight: '1px solid #1f2937' }}>Sale Date & Price</th>
-                    <th style={{ padding: '12px', borderRight: '1px solid #1f2937', background: '#1d4ed8' }}>Stock Qty</th>
-                    <th style={{ padding: '12px', borderRight: '1px solid #1f2937' }}>Total Cost</th>
-                    <th style={{ padding: '12px', color: '#34d399' }}>Net Profit</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filteredItems.length === 0 ? (
-                    <tr><td colSpan="6" style={{ padding: '30px', textAlign: 'center', color: '#6b7280' }}>No items added in {currentSubCat} yet.</td></tr>
-                  ) : (
-                    filteredItems.map((item, idx) => (
-                      <tr key={item.code} style={{ borderBottom: '1px solid #1f2937', background: idx % 2 === 0 ? '#030712' : '#0b0f19' }}>
-                        <td style={{ padding: '10px 12px', textAlign: 'left', fontWeight: 'bold', color: '#38bdf8', borderRight: '1px solid #1f2937', cursor: 'pointer', textDecoration: 'underline', whiteSpace: 'nowrap' }} onClick={() => { setViewingItem(item); setIsViewModalOpen(true); }}>
+            isMobile ? (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                {filteredItems.length === 0 ? (
+                  <div className="card" style={{ padding: '24px 12px', textAlign: 'center', color: '#6b7280' }}>
+                    No items added in {currentSubCat} yet.
+                  </div>
+                ) : (
+                  filteredItems.map((item, idx) => (
+                    <div
+                      key={item.code}
+                      className="card"
+                      style={{
+                        textAlign: 'left',
+                        background: idx % 2 === 0 ? '#030712' : '#0b0f19',
+                        padding: '14px'
+                      }}
+                    >
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', marginBottom: '10px', borderBottom: '1px solid #1f2937', paddingBottom: '8px' }}>
+                        <span
+                          style={{ fontWeight: 'bold', color: '#38bdf8', cursor: 'pointer', textDecoration: 'underline', fontSize: '14px' }}
+                          onClick={() => { setViewingItem(item); setIsViewModalOpen(true); }}
+                        >
                           {item.code} 🔍
-                        </td>
-                        <td style={{ padding: '10px 12px', borderRight: '1px solid #1f2937', fontSize: '12px', whiteSpace: 'nowrap' }}>{item.purchase_date} (Rs. {Number(item.purchase_price).toLocaleString()})</td>
-                        <td style={{ padding: '10px 12px', borderRight: '1px solid #1f2937', fontSize: '12px', whiteSpace: 'nowrap' }}>{item.sale_date !== '-' ? `${item.sale_date} (Rs. ${Number(item.sale_price).toLocaleString()})` : 'Not Sold Yet'}</td>
-                        <td style={{ padding: '10px 12px', fontWeight: 'bold', color: '#34d399', borderRight: '1px solid #1f2937', whiteSpace: 'nowrap' }}>{item.stock}</td>
-                        <td style={{ padding: '10px 12px', borderRight: '1px solid #1f2937', whiteSpace: 'nowrap' }}>{item.purchase_amount.toLocaleString()}</td>
-                        <td style={{ padding: '10px 12px', fontWeight: 'bold', color: item.net_profit >= 0 ? '#34d399' : '#f87171', whiteSpace: 'nowrap' }}>{Math.round(item.net_profit).toLocaleString()}</td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
+                        </span>
+                        <span style={{ fontWeight: 'bold', color: '#34d399', fontSize: '13px' }}>
+                          Stock Qty: {item.stock}
+                        </span>
+                      </div>
+
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', fontSize: '12px' }}>
+                        <div>
+                          <span style={{ color: '#9ca3af' }}>Purchase Date & Price: </span>
+                          <strong style={{ color: '#f3f4f6' }}>{item.purchase_date} (Rs. {Number(item.purchase_price).toLocaleString()})</strong>
+                        </div>
+                        <div>
+                          <span style={{ color: '#9ca3af' }}>Sale Date & Price: </span>
+                          <strong style={{ color: '#f3f4f6' }}>{item.sale_date !== '-' ? `${item.sale_date} (Rs. {Number(item.sale_price).toLocaleString()})` : 'Not Sold Yet'}</strong>
+                        </div>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', gap: '10px', marginTop: '4px', paddingTop: '8px', borderTop: '1px solid #1f2937' }}>
+                          <div>
+                            <span style={{ color: '#9ca3af' }}>Total Cost: </span>
+                            <strong style={{ color: '#f3f4f6' }}>{item.purchase_amount.toLocaleString()}</strong>
+                          </div>
+                          <div>
+                            <span style={{ color: '#9ca3af' }}>Net Profit: </span>
+                            <strong style={{ color: item.net_profit >= 0 ? '#34d399' : '#f87171' }}>{Math.round(item.net_profit).toLocaleString()}</strong>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+            ) : (
+              <div className="card" style={{ overflowX: 'auto', WebkitOverflowScrolling: 'touch', padding: 0 }}>
+                <table style={{ width: '100%', minWidth: '640px', borderCollapse: 'collapse', textAlign: 'center', fontSize: '13px' }}>
+                  <thead>
+                    <tr style={{ background: '#1e3a8a', color: '#ffffff', borderBottom: '2px solid #3b82f6' }}>
+                      <th style={{ padding: '12px', textAlign: 'left', borderRight: '1px solid #1f2937' }}>code / Ring</th>
+                      <th style={{ padding: '12px', borderRight: '1px solid #1f2937' }}>Purchase Date & Price</th>
+                      <th style={{ padding: '12px', borderRight: '1px solid #1f2937' }}>Sale Date & Price</th>
+                      <th style={{ padding: '12px', borderRight: '1px solid #1f2937', background: '#1d4ed8' }}>Stock Qty</th>
+                      <th style={{ padding: '12px', borderRight: '1px solid #1f2937' }}>Total Cost</th>
+                      <th style={{ padding: '12px', color: '#34d399' }}>Net Profit</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredItems.length === 0 ? (
+                      <tr><td colSpan="6" style={{ padding: '30px', textAlign: 'center', color: '#6b7280' }}>No items added in {currentSubCat} yet.</td></tr>
+                    ) : (
+                      filteredItems.map((item, idx) => (
+                        <tr key={item.code} style={{ borderBottom: '1px solid #1f2937', background: idx % 2 === 0 ? '#030712' : '#0b0f19' }}>
+                          <td style={{ padding: '10px 12px', textAlign: 'left', fontWeight: 'bold', color: '#38bdf8', borderRight: '1px solid #1f2937', cursor: 'pointer', textDecoration: 'underline', whiteSpace: 'nowrap' }} onClick={() => { setViewingItem(item); setIsViewModalOpen(true); }}>
+                            {item.code} 🔍
+                          </td>
+                          <td style={{ padding: '10px 12px', borderRight: '1px solid #1f2937', fontSize: '12px', whiteSpace: 'nowrap' }}>{item.purchase_date} (Rs. {Number(item.purchase_price).toLocaleString()})</td>
+                          <td style={{ padding: '10px 12px', borderRight: '1px solid #1f2937', fontSize: '12px', whiteSpace: 'nowrap' }}>{item.sale_date !== '-' ? `${item.sale_date} (Rs. {Number(item.sale_price).toLocaleString()})` : 'Not Sold Yet'}</td>
+                          <td style={{ padding: '10px 12px', fontWeight: 'bold', color: '#34d399', borderRight: '1px solid #1f2937', whiteSpace: 'nowrap' }}>{item.stock}</td>
+                          <td style={{ padding: '10px 12px', borderRight: '1px solid #1f2937', whiteSpace: 'nowrap' }}>{item.purchase_amount.toLocaleString()}</td>
+                          <td style={{ padding: '10px 12px', fontWeight: 'bold', color: item.net_profit >= 0 ? '#34d399' : '#f87171', whiteSpace: 'nowrap' }}>{Math.round(item.net_profit).toLocaleString()}</td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            )
           )}
 
           {bizSubView === 'entries' && (
-            <div className="card" style={{ overflowX: 'auto', WebkitOverflowScrolling: 'touch', padding: 0 }}>
-              <table style={{ width: '100%', minWidth: '580px', borderCollapse: 'collapse', textAlign: 'left', fontSize: '13px' }}>
-                <thead>
-                  <tr style={{ background: '#030712', color: '#9ca3af', borderBottom: '1px solid #1f2937' }}>
-                    <th style={{ padding: '12px' }}>Date</th>
-                    <th style={{ padding: '12px' }}>Code / Ring</th>
-                    <th style={{ padding: '12px' }}>Type</th>
-                    <th style={{ padding: '12px' }}>QTY</th>
-                    <th style={{ padding: '12px' }}>Amount (Rs.)</th>
-                    <th style={{ padding: '12px' }}>Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filteredEntries.map(e => (
-                    <tr key={e.id} style={{ borderBottom: '1px solid #1f2937' }}>
-                      <td style={{ padding: '12px', whiteSpace: 'nowrap' }}>{e.date}</td>
-                      <td style={{ padding: '12px', fontWeight: 'bold', color: '#38bdf8', whiteSpace: 'nowrap' }}>{e.code}</td>
-                      <td style={{ padding: '12px', color: e.entry_type === 'PURCHASE' ? '#38bdf8' : '#34d399', fontWeight: 'bold', whiteSpace: 'nowrap' }}>{e.entry_type}</td>
-                      <td style={{ padding: '12px', whiteSpace: 'nowrap' }}>{e.qty}</td>
-                      <td style={{ padding: '12px', whiteSpace: 'nowrap' }}>{Number(e.amount).toLocaleString()}</td>
-                      <td style={{ padding: '12px', display: 'flex', gap: '6px', flexWrap: 'nowrap', whiteSpace: 'nowrap' }}>
-                        {/* VIEW BUTTON */}
-                        <button onClick={() => {
-                          alert(`Entry Details:\nCode: ${e.code}\nType: ${e.entry_type}\nQty: ${e.qty}\nAmount: Rs. ${e.amount}\nDate: ${e.date}\nNotes: ${e.notes || 'None'}`);
-                        }} style={{ background: '#38bdf8', color: '#030712', border: 'none', padding: '5px 8px', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold', fontSize: '11px' }}>🔍 View</button>
-                        
-                        {/* EDIT BUTTON */}
+            isMobile ? (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                {filteredEntries.length === 0 ? (
+                  <div className="card" style={{ padding: '24px 12px', textAlign: 'center', color: '#6b7280' }}>
+                    No entries found.
+                  </div>
+                ) : (
+                  filteredEntries.map(e => (
+                    <div key={e.id} className="card" style={{ textAlign: 'left', background: '#0b0f19', padding: '14px' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', marginBottom: '8px', borderBottom: '1px solid #1f2937', paddingBottom: '8px' }}>
+                        <span style={{ fontWeight: 'bold', color: '#38bdf8', fontSize: '14px' }}>{e.code}</span>
+                        <span style={{ color: e.entry_type === 'PURCHASE' ? '#38bdf8' : '#34d399', fontWeight: 'bold', fontSize: '12px' }}>{e.entry_type}</span>
+                      </div>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '5px', fontSize: '12px', marginBottom: '10px' }}>
+                        <div><span style={{ color: '#9ca3af' }}>Date: </span><strong>{e.date}</strong></div>
+                        <div><span style={{ color: '#9ca3af' }}>QTY: </span><strong>{e.qty}</strong></div>
+                        <div><span style={{ color: '#9ca3af' }}>Amount (Rs.): </span><strong>{Number(e.amount).toLocaleString()}</strong></div>
+                      </div>
+                      <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                        <button
+                          onClick={() => {
+                            alert(`Entry Details:\nCode: ${e.code}\nType: ${e.entry_type}\nQty: ${e.qty}\nAmount: Rs. ${e.amount}\nDate: ${e.date}\nNotes: ${e.notes || 'None'}`);
+                          }}
+                          style={{ background: '#38bdf8', color: '#030712', border: 'none', padding: '7px 10px', borderRadius: '6px', cursor: 'pointer', fontWeight: 'bold', fontSize: '12px', flex: 1 }}
+                        >
+                          🔍 View
+                        </button>
                         {e.entry_type !== 'SHARED_EXPENSE' && (
-                          <button onClick={() => {
-                            setEditingEntry(e);
-                            setEntryForm({ date: e.date, code: e.code, entry_type: e.entry_type, qty: e.qty, amount: e.amount, account_id: e.account_id?.toString() || '1', notes: e.notes || '' });
-                            setIsEntryModalOpen(true);
-                          }} style={{ background: '#f59e0b', color: '#030712', border: 'none', padding: '5px 8px', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold', fontSize: '11px' }}>✏️ Edit</button>
+                          <button
+                            onClick={() => {
+                              setEditingEntry(e);
+                              setEntryForm({ date: e.date, code: e.code, entry_type: e.entry_type, qty: e.qty, amount: e.amount, account_id: e.account_id?.toString() || '1', notes: e.notes || '' });
+                              setIsEntryModalOpen(true);
+                            }}
+                            style={{ background: '#f59e0b', color: '#030712', border: 'none', padding: '7px 10px', borderRadius: '6px', cursor: 'pointer', fontWeight: 'bold', fontSize: '12px', flex: 1 }}
+                          >
+                            ✏️ Edit
+                          </button>
                         )}
-
-                        {/* DELETE BUTTON */}
-                        <button onClick={() => handleDeleteEntry(e.id)} style={{ background: '#f87171', color: '#030712', border: 'none', padding: '5px 8px', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold', fontSize: '11px' }}>🗑️ Delete</button>
-                      </td>
+                        <button
+                          onClick={() => handleDeleteEntry(e.id)}
+                          style={{ background: '#f87171', color: '#030712', border: 'none', padding: '7px 10px', borderRadius: '6px', cursor: 'pointer', fontWeight: 'bold', fontSize: '12px', flex: 1 }}
+                        >
+                          🗑️ Delete
+                        </button>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+            ) : (
+              <div className="card" style={{ overflowX: 'auto', WebkitOverflowScrolling: 'touch', padding: 0 }}>
+                <table style={{ width: '100%', minWidth: '580px', borderCollapse: 'collapse', textAlign: 'left', fontSize: '13px' }}>
+                  <thead>
+                    <tr style={{ background: '#030712', color: '#9ca3af', borderBottom: '1px solid #1f2937' }}>
+                      <th style={{ padding: '12px' }}>Date</th>
+                      <th style={{ padding: '12px' }}>Code / Ring</th>
+                      <th style={{ padding: '12px' }}>Type</th>
+                      <th style={{ padding: '12px' }}>QTY</th>
+                      <th style={{ padding: '12px' }}>Amount (Rs.)</th>
+                      <th style={{ padding: '12px' }}>Actions</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody>
+                    {filteredEntries.map(e => (
+                      <tr key={e.id} style={{ borderBottom: '1px solid #1f2937' }}>
+                        <td style={{ padding: '12px', whiteSpace: 'nowrap' }}>{e.date}</td>
+                        <td style={{ padding: '12px', fontWeight: 'bold', color: '#38bdf8', whiteSpace: 'nowrap' }}>{e.code}</td>
+                        <td style={{ padding: '12px', color: e.entry_type === 'PURCHASE' ? '#38bdf8' : '#34d399', fontWeight: 'bold', whiteSpace: 'nowrap' }}>{e.entry_type}</td>
+                        <td style={{ padding: '12px', whiteSpace: 'nowrap' }}>{e.qty}</td>
+                        <td style={{ padding: '12px', whiteSpace: 'nowrap' }}>{Number(e.amount).toLocaleString()}</td>
+                        <td style={{ padding: '12px', display: 'flex', gap: '6px', flexWrap: 'nowrap', whiteSpace: 'nowrap' }}>
+                          {/* VIEW BUTTON */}
+                          <button onClick={() => {
+                            alert(`Entry Details:\nCode: ${e.code}\nType: ${e.entry_type}\nQty: ${e.qty}\nAmount: Rs. ${e.amount}\nDate: ${e.date}\nNotes: ${e.notes || 'None'}`);
+                          }} style={{ background: '#38bdf8', color: '#030712', border: 'none', padding: '5px 8px', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold', fontSize: '11px' }}>🔍 View</button>
+                          
+                          {/* EDIT BUTTON */}
+                          {e.entry_type !== 'SHARED_EXPENSE' && (
+                            <button onClick={() => {
+                              setEditingEntry(e);
+                              setEntryForm({ date: e.date, code: e.code, entry_type: e.entry_type, qty: e.qty, amount: e.amount, account_id: e.account_id?.toString() || '1', notes: e.notes || '' });
+                              setIsEntryModalOpen(true);
+                            }} style={{ background: '#f59e0b', color: '#030712', border: 'none', padding: '5px 8px', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold', fontSize: '11px' }}>✏️ Edit</button>
+                          )}
+
+                          {/* DELETE BUTTON */}
+                          <button onClick={() => handleDeleteEntry(e.id)} style={{ background: '#f87171', color: '#030712', border: 'none', padding: '5px 8px', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold', fontSize: '11px' }}>🗑️ Delete</button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )
           )}
         </div>
       ) : (
