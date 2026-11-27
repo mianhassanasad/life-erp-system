@@ -17,6 +17,9 @@ function App() {
   const [storeSubCategory, setStoreSubCategory] = useState('Perfume');
   const [bizSubView, setBizSubView] = useState('stock');
   const [birdSubTab, setBirdSubTab] = useState('stock');
+  const [isMobile, setIsMobile] = useState(
+    typeof window !== 'undefined' ? window.innerWidth <= 640 : false
+  );
   
   const [accounts, setAccounts] = useState([]);
   const [transactions, setTransactions] = useState([]);
@@ -84,7 +87,12 @@ function App() {
     }).catch(() => {});
   };
 
-  useEffect(() => { fetchData(); }, []);
+  useEffect(() => {
+    fetchData();
+    const handleResize = () => setIsMobile(window.innerWidth <= 640);
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, []);
 
   const totalIncome = transactions.filter(t => t.type === 'INCOME').reduce((acc, c) => acc + (Number(c.amount) || 0), 0);
   const totalExpense = transactions.filter(t => t.type === 'EXPENSE').reduce((acc, c) => acc + (Number(c.amount) || 0), 0);
@@ -97,7 +105,10 @@ function App() {
 
   return (
     <div className="app-container">
-      <header className="header">
+      <header
+        className="header"
+        style={isMobile ? { flexDirection: 'column', alignItems: 'flex-start', gap: '8px' } : undefined}
+      >
         <div className="header-title" onClick={() => setActiveModule('dashboard')} style={{ cursor: 'pointer' }}>
           <h1>Life ERP System</h1>
           <span>Professional Master Stock & Finance Suite</span>
@@ -105,21 +116,24 @@ function App() {
         <div style={{ color: '#9ca3af', fontSize: '13px' }}>Welcome, Mian Hassan</div>
       </header>
 
-      <div className="tabs-bar" style={{ marginBottom: '24px' }}>
+      <div className="tabs-bar" style={{ marginBottom: isMobile ? '16px' : '24px' }}>
         <button onClick={() => setActiveModule('dashboard')} className={`tab-btn ${activeModule === 'dashboard' ? 'active' : ''}`}>🏠 Main Hub</button>
         <button onClick={() => setActiveModule('finance')} className={`tab-btn ${activeModule === 'finance' ? 'active' : ''}`}>💳 Accounts & Finance</button>
         <button onClick={() => setActiveModule('business')} className={`tab-btn ${activeModule === 'business' ? 'active' : ''}`}>📊 Master Stock Sheet</button>
       </div>
 
       {activeModule === 'dashboard' && (
-        <div className="summary-grid" style={{ gridTemplateColumns: 'repeat(2, 1fr)', gap: '16px' }}>
+        <div
+          className="summary-grid"
+          style={{ gridTemplateColumns: isMobile ? '1fr' : 'repeat(2, minmax(0, 1fr))', gap: isMobile ? '12px' : '16px' }}
+        >
           <div className="card" onClick={() => setActiveModule('finance')} style={{ cursor: 'pointer', textAlign: 'left', borderLeft: '4px solid #38bdf8' }}>
-            <h3>Accounts & Wallets</h3>
-            <span style={{ color: '#38bdf8', fontWeight: 'bold' }}>Net Balance: Rs. {totalBalance.toLocaleString()} →</span>
+            <h3 style={{ margin: '0 0 8px 0' }}>Accounts & Wallets</h3>
+            <span style={{ color: '#38bdf8', fontWeight: 'bold', display: 'block', overflowWrap: 'anywhere' }}>Net Balance: Rs. {totalBalance.toLocaleString()} →</span>
           </div>
           <div className="card" onClick={() => setActiveModule('business')} style={{ cursor: 'pointer', textAlign: 'left', borderLeft: '4px solid #34d399' }}>
-            <h3>Master Stock Sheet</h3>
-            <span style={{ color: '#34d399', fontWeight: 'bold' }}>Total Items: {stockItems.length} →</span>
+            <h3 style={{ margin: '0 0 8px 0' }}>Master Stock Sheet</h3>
+            <span style={{ color: '#34d399', fontWeight: 'bold', display: 'block', overflowWrap: 'anywhere' }}>Total Items: {stockItems.length} →</span>
           </div>
         </div>
       )}
@@ -259,7 +273,7 @@ function App() {
                 </div>
               </div>
               <div className="form-group"><label>Amount</label><input type="number" required value={transferForm.amount} onChange={e => setTransferForm({ ...transferForm, amount: e.target.value })} className="form-control" /></div>
-              <div style={{ display: 'flex', gap: '10px', marginTop: '16px' }}>
+              <div style={{ display: 'flex', flexDirection: isMobile ? 'column' : 'row', gap: '10px', marginTop: '16px' }}>
                 <button type="button" onClick={() => setIsTransferModalOpen(false)} className="btn-primary" style={{ background: '#374151', flex: 1 }}>Cancel</button>
                 <button type="submit" className="btn-primary" style={{ flex: 1, background: '#38bdf8' }}>Transfer</button>
               </div>
@@ -274,9 +288,22 @@ function App() {
             <h3 style={{ marginTop: 0, color: '#38bdf8' }}>{selectedAccount.name} - Ledger</h3>
             <div style={{ maxHeight: '300px', overflowY: 'auto' }}>
               {transactions.filter(t => t.account_id === selectedAccount.id).map(t => (
-                <div key={t.id} className="transaction-item" style={{ marginBottom: '6px' }}>
-                  <div><strong>{t.description || t.category}</strong> <span style={{ fontSize: '11px', color: '#9ca3af' }}>({t.date})</span></div>
-                  <span style={{ color: t.type === 'INCOME' ? '#34d399' : '#f87171', fontWeight: 'bold' }}>{t.type === 'INCOME' ? '+' : '-'} Rs. {t.amount}</span>
+                <div
+                  key={t.id}
+                  className="transaction-item"
+                  style={{
+                    marginBottom: '6px',
+                    flexDirection: isMobile ? 'column' : 'row',
+                    alignItems: isMobile ? 'flex-start' : 'center',
+                    gap: isMobile ? '6px' : '12px'
+                  }}
+                >
+                  <div style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
+                    <strong>{t.description || t.category}</strong> <span style={{ fontSize: '11px', color: '#9ca3af' }}>({t.date})</span>
+                  </div>
+                  <span style={{ color: t.type === 'INCOME' ? '#34d399' : '#f87171', fontWeight: 'bold', whiteSpace: isMobile ? 'normal' : 'nowrap' }}>
+                    {t.type === 'INCOME' ? '+' : '-'} Rs. {t.amount}
+                  </span>
                 </div>
               ))}
             </div>
