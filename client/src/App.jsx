@@ -58,7 +58,7 @@ function App() {
   
   const [entryForm, setEntryForm] = useState({ date: new Date().toISOString().split('T')[0], code: '', entry_type: 'PURCHASE', qty: 1, amount: '', account_id: '1', notes: '' });
   const [sharedForm, setSharedForm] = useState({ date: new Date().toISOString().split('T')[0], expense_type: 'Medicine', title: '', total_amount: '', account_id: '1', selected_codes: [] });
-  const [budgetForm, setBudgetForm] = useState({ category: 'Harram', budget_limit: '' });
+  const [budgetForm, setBudgetForm] = useState({ month: new Date().toISOString().slice(0, 7), category: 'Harram', budget_limit: '' });
   const [pairForm, setPairForm] = useState({ cage_no: '', male_code: '', female_code: '', mutation: '', start_date: new Date().toISOString().split('T')[0], notes: '' });
   const [clutchForm, setClutchForm] = useState({ lay_date: new Date().toISOString().split('T')[0], total_eggs: '', fertile_eggs: '', dead_in_shell: '', babies_hatched: '', notes: '' });
 
@@ -93,6 +93,14 @@ function App() {
     window.addEventListener('resize', handleResize);
     return () => window.removeEventListener('resize', handleResize);
   }, []);
+
+  const openBudgetModal = () => {
+    setBudgetForm(prev => ({
+      ...prev,
+      month: reportMonth || new Date().toISOString().slice(0, 7)
+    }));
+    setIsBudgetModalOpen(true);
+  };
 
   const totalIncome = transactions.filter(t => t.type === 'INCOME').reduce((acc, c) => acc + (Number(c.amount) || 0), 0);
   const totalExpense = transactions.filter(t => t.type === 'EXPENSE').reduce((acc, c) => acc + (Number(c.amount) || 0), 0);
@@ -142,7 +150,7 @@ function App() {
         <FinanceModule 
           financeTab={financeTab} setFinanceTab={setFinanceTab}
           totalIncome={totalIncome} totalExpense={totalExpense} totalBalance={totalBalance}
-          setIsBudgetModalOpen={setIsBudgetModalOpen} setIsTransferModalOpen={setIsTransferModalOpen}
+          setIsBudgetModalOpen={openBudgetModal} setIsTransferModalOpen={setIsTransferModalOpen}
           setIsModalOpen={setIsModalOpen} setEditingTransaction={setEditingTransaction} setFormData={setFormData}
           accounts={accounts} transactions={transactions} expenseCategories={expenseCategories}
           filterCategory={filterCategory} setFilterCategory={setFilterCategory} budgets={budgets}
@@ -226,7 +234,11 @@ function App() {
         setBudgetForm={setBudgetForm} expenseCategories={expenseCategories}
         onSubmit={e => {
           e.preventDefault();
-          fetch(`${API_URL}/api/budgets`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(budgetForm) })
+          const payload = {
+            ...budgetForm,
+            month: budgetForm.month || reportMonth || new Date().toISOString().slice(0, 7)
+          };
+          fetch(`${API_URL}/api/budgets`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
             .then(() => { setIsBudgetModalOpen(false); fetchData(); });
         }}
       />

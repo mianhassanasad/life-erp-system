@@ -13,6 +13,8 @@ export default function BudgetModal({ isOpen, onClose, budgetForm, setBudgetForm
 
   if (!isOpen) return null;
 
+  const selectedMonth = budgetForm.month || new Date().toISOString().slice(0, 7);
+
   return (
     <div className="modal-overlay">
       <div className="modal-content" style={{ maxWidth: '400px' }}>
@@ -22,14 +24,35 @@ export default function BudgetModal({ isOpen, onClose, budgetForm, setBudgetForm
         </div>
         <form onSubmit={onSubmit}>
           <div className="form-group">
+            <label>Month</label>
+            <input
+              type="month"
+              required
+              value={selectedMonth}
+              onChange={e => setBudgetForm({ ...budgetForm, month: e.target.value })}
+              className="form-control"
+            />
+          </div>
+          <div className="form-group">
             <label>Category</label>
-            <select value={budgetForm.category} onChange={e => setBudgetForm({ ...budgetForm, category: e.target.value })} className="form-control">
+            <select
+              value={budgetForm.category}
+              onChange={e => setBudgetForm({ ...budgetForm, category: e.target.value })}
+              className="form-control"
+            >
               {expenseCategories.map(c => <option key={c} value={c}>{c}</option>)}
             </select>
           </div>
           <div className="form-group">
             <label>Monthly Budget Limit (Rs.)</label>
-            <input type="number" required value={budgetForm.budget_limit} onChange={e => setBudgetForm({ ...budgetForm, budget_limit: e.target.value })} className="form-control" />
+            <input
+              type="number"
+              required
+              min="0"
+              value={budgetForm.budget_limit}
+              onChange={e => setBudgetForm({ ...budgetForm, budget_limit: e.target.value })}
+              className="form-control"
+            />
           </div>
           <div style={{ display: 'flex', flexDirection: isMobile ? 'column' : 'row', gap: '10px', marginTop: '16px' }}>
             <button type="button" onClick={onClose} className="btn-primary" style={{ background: '#374151', flex: 1 }}>Cancel</button>

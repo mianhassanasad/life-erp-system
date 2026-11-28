@@ -12,12 +12,21 @@ export default function FinanceModule({
   const [isMobile, setIsMobile] = useState(
     typeof window !== 'undefined' ? window.innerWidth <= 640 : false
   );
+  const [budgetMonth, setBudgetMonth] = useState(
+    reportMonth || new Date().toISOString().slice(0, 7)
+  );
 
   useEffect(() => {
     const handleResize = () => setIsMobile(window.innerWidth <= 640);
     window.addEventListener('resize', handleResize);
     return () => window.removeEventListener('resize', handleResize);
   }, []);
+
+  useEffect(() => {
+    if (reportMonth) {
+      setBudgetMonth(reportMonth);
+    }
+  }, [reportMonth]);
 
   const displayedTransactions = filterCategory === 'ALL' ? transactions : transactions.filter(t => t.category === filterCategory);
 
@@ -196,15 +205,31 @@ export default function FinanceModule({
               marginBottom: '16px'
             }}
           >
-            <h3 style={{ margin: 0, fontSize: '15px', color: '#34d399' }}>Monthly Category Budgets</h3>
-            <button onClick={() => setIsBudgetModalOpen(true)} className="btn-primary" style={{ fontSize: '12px', width: isMobile ? '100%' : 'auto' }}>+ Set Budget Limit</button>
+            <div>
+              <h3 style={{ margin: '0 0 4px 0', fontSize: '15px', color: '#34d399' }}>Monthly Category Budgets ({budgetMonth})</h3>
+              <p style={{ margin: 0, fontSize: '12px', color: '#9ca3af' }}>Mahina badal kar us month ka category expense check karein.</p>
+            </div>
+            <div style={{ display: 'flex', flexDirection: isMobile ? 'column' : 'row', gap: '8px', alignItems: isMobile ? 'stretch' : 'center' }}>
+              <input
+                type="month"
+                value={budgetMonth}
+                onChange={e => {
+                  setBudgetMonth(e.target.value);
+                  if (setReportMonth) setReportMonth(e.target.value);
+                }}
+                className="form-control"
+                style={{ width: isMobile ? '100%' : 'auto' }}
+              />
+              <button onClick={() => setIsBudgetModalOpen(true)} className="btn-primary" style={{ fontSize: '12px', width: isMobile ? '100%' : 'auto' }}>+ Set Budget Limit</button>
+            </div>
           </div>
           <div className="summary-grid" style={{ gridTemplateColumns: isMobile ? '1fr' : 'repeat(2, minmax(0, 1fr))' }}>
             {expenseCategories.map(cat => {
-              const bObj = budgets.find(b => b.category === cat);
+              const bObj = budgets.find(b => b.category === cat && (!b.month || b.month === budgetMonth));
               const limit = bObj ? Number(bObj.budget_limit) || 0 : 0;
-              const currentMonthStr = new Date().toISOString().slice(0, 7);
-              const spent = transactions.filter(t => t.category === cat && t.type === 'EXPENSE' && t.date.startsWith(currentMonthStr)).reduce((sum, t) => sum + Number(t.amount), 0);
+              const spent = transactions
+                .filter(t => t.category === cat && t.type === 'EXPENSE' && t.date && t.date.startsWith(budgetMonth))
+                .reduce((sum, t) => sum + Number(t.amount), 0);
               const pct = limit > 0 ? Math.min(100, Math.round((spent / limit) * 100)) : 0;
 
               return (
@@ -214,7 +239,7 @@ export default function FinanceModule({
                     <span style={{ fontSize: '12px', color: '#38bdf8' }}>Limit: Rs. {limit.toLocaleString()}</span>
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', color: '#9ca3af', marginBottom: '6px' }}>
-                    <span>Spent: Rs. {spent.toLocaleString()}</span>
+                    <span>Spent ({budgetMonth}): Rs. {spent.toLocaleString()}</span>
                     <span style={{ color: spent > limit && limit > 0 ? '#f87171' : '#34d399' }}>{pct}%</span>
                   </div>
                   <div style={{ width: '100%', background: '#1f2937', height: '8px', borderRadius: '4px', overflow: 'hidden' }}>
@@ -253,7 +278,7 @@ export default function FinanceModule({
               <tbody>
                 {expenseCategories.map(cat => {
                   const spent = transactions.filter(t => t.category === cat && t.type === 'EXPENSE' && t.date.startsWith(reportMonth)).reduce((s, t) => s + Number(t.amount), 0);
-                  const bObj = budgets.find(b => b.category === cat);
+                  const bObj = budgets.find(b => b.category === cat && (!b.month || b.month === reportMonth));
                   const limit = bObj ? Number(bObj.budget_limit) || 0 : 0;
                   if (spent === 0 && limit === 0) return null;
                   return (

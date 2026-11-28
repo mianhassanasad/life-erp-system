@@ -36,9 +36,32 @@ async function ensureDatabase() {
         await client.query(`
             CREATE TABLE IF NOT EXISTS category_budgets (
                 id SERIAL PRIMARY KEY,
-                category TEXT UNIQUE,
+                category TEXT,
+                month TEXT DEFAULT '',
                 budget_limit DOUBLE PRECISION DEFAULT 0
             );
+        `);
+
+        // Upgrade existing table if 'month' column or old unique constraint on 'category' exists
+        await client.query(`
+            ALTER TABLE category_budgets
+            ADD COLUMN IF NOT EXISTS month TEXT DEFAULT '';
+        `);
+
+        await client.query(`
+            UPDATE category_budgets
+            SET month = COALESCE(NULLIF(month, ''), TO_CHAR(CURRENT_DATE, 'YYYY-MM'))
+            WHERE month IS NULL OR month = '';
+        `);
+
+        await client.query(`
+            ALTER TABLE category_budgets
+            DROP CONSTRAINT IF EXISTS category_budgets_category_key;
+        `);
+
+        await client.query(`
+            CREATE UNIQUE INDEX IF NOT EXISTS category_budgets_category_month_idx
+            ON category_budgets (category, month);
         `);
 
         await client.query(`
@@ -150,7 +173,15 @@ app.get('/api/transactions', async (req, res) => {
 
 app.get('/api/budgets', async (req, res) => {
     try {
-        const result = await pool.query('SELECT * FROM category_budgets ORDER BY id ASC');
+        const { month } = req.query;
+        if (month) {
+            const result = await pool.query(
+                'SELECT * FROM category_budgets WHERE month = $1 ORDER BY id ASC',
+                [month]
+            );
+            return res.json({ budgets: result.rows });
+        }
+        const result = await pool.query('SELECT * FROM category_budgets ORDER BY month DESC, id ASC');
         res.json({ budgets: result.rows });
     } catch (err) {
         res.status(500).json({ error: err.message });
@@ -159,12 +190,14 @@ app.get('/api/budgets', async (req, res) => {
 
 app.post('/api/budgets', async (req, res) => {
     try {
-        const { category, budget_limit } = req.body;
+        const { category, budget_limit, month } = req.body;
         const limitVal = Number(budget_limit) || 0;
+        const monthVal = month || new Date().toISOString().slice(0, 7);
+
         await pool.query(
-            `INSERT INTO category_budgets (category, budget_limit) VALUES ($1, $2)
-             ON CONFLICT(category) DO UPDATE SET budget_limit = EXCLUDED.budget_limit`,
-            [category, limitVal]
+            `INSERT INTO category_budgets (category, month, budget_limit) VALUES ($1, $2, $3)
+             ON CONFLICT (category, month) DO UPDATE SET budget_limit = EXCLUDED.budget_limit`,
+            [category, monthVal, limitVal]
         );
         res.json({ message: 'Budget saved!' });
     } catch (err) {
