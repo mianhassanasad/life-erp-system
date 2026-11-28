@@ -120,8 +120,14 @@ async function ensureDatabase() {
                 account_id INTEGER,
                 business_type TEXT DEFAULT 'Store',
                 sub_category TEXT DEFAULT 'Perfume',
-                notes TEXT
+                notes TEXT,
+                transaction_id INTEGER
             );
+        `);
+
+        await client.query(`
+            ALTER TABLE stock_entries
+            ADD COLUMN IF NOT EXISTS transaction_id INTEGER;
         `);
 
         const existingAccounts = await client.query('SELECT COUNT(*)::int AS count FROM accounts');
@@ -474,6 +480,24 @@ app.get('/api/erp/items', async (req, res) => {
     }
 });
 
+function buildStockTransactionMeta(entryType, sub, biz, code, numQty) {
+    if (entryType === 'PURCHASE') {
+        return {
+            txType: 'EXPENSE',
+            description: `Purchase (${sub}): ${code} (Qty: ${numQty})`,
+            category: biz
+        };
+    }
+    if (entryType === 'SALE') {
+        return {
+            txType: 'INCOME',
+            description: `Sale (${sub}): ${code} (Qty: ${numQty})`,
+            category: biz
+        };
+    }
+    return null;
+}
+
 app.post('/api/erp/entries', async (req, res) => {
     const client = await pool.connect();
     try {
@@ -486,27 +510,25 @@ app.post('/api/erp/entries', async (req, res) => {
         const sub = biz === 'Store' ? (sub_category || 'Perfume') : biz;
 
         await client.query('BEGIN');
-        await client.query(
-            `INSERT INTO stock_entries (date, code, entry_type, qty, amount, account_id, business_type, sub_category, notes)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-            [dt, code, entry_type, numQty, numAmt, accId, biz, sub, notes || '']
-        );
 
-        if (entry_type === 'PURCHASE' && numAmt > 0) {
-            await client.query('UPDATE accounts SET balance = balance - $1 WHERE id = $2', [numAmt, accId]);
-            await client.query(
+        let txId = null;
+        const txMeta = buildStockTransactionMeta(entry_type, sub, biz, code, numQty);
+        if (txMeta && numAmt > 0) {
+            const txRes = await client.query(
                 `INSERT INTO transactions (date, type, amount, description, category, account_id)
-                 VALUES ($1, 'EXPENSE', $2, $3, $4, $5)`,
-                [dt, numAmt, `Purchase (${sub}): ${code} (Qty: ${numQty})`, biz, accId]
+                 VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
+                [dt, txMeta.txType, numAmt, txMeta.description, txMeta.category, accId]
             );
-        } else if (entry_type === 'SALE' && numAmt > 0) {
-            await client.query('UPDATE accounts SET balance = balance + $1 WHERE id = $2', [numAmt, accId]);
-            await client.query(
-                `INSERT INTO transactions (date, type, amount, description, category, account_id)
-                 VALUES ($1, 'INCOME', $2, $3, $4, $5)`,
-                [dt, numAmt, `Sale (${sub}): ${code} (Qty: ${numQty})`, biz, accId]
-            );
+            txId = txRes.rows[0].id;
+            const balanceChange = txMeta.txType === 'INCOME' ? numAmt : -numAmt;
+            await client.query('UPDATE accounts SET balance = balance + $1 WHERE id = $2', [balanceChange, accId]);
         }
+
+        await client.query(
+            `INSERT INTO stock_entries (date, code, entry_type, qty, amount, account_id, business_type, sub_category, notes, transaction_id)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+            [dt, code, entry_type, numQty, numAmt, accId, biz, sub, notes || '', txId]
+        );
 
         await client.query('COMMIT');
         res.json({ message: 'Entry added!' });
@@ -573,17 +595,92 @@ app.post('/api/erp/shared-expense', async (req, res) => {
 });
 
 app.put('/api/erp/entries/:id', async (req, res) => {
+    const client = await pool.connect();
     try {
         const { id } = req.params;
         const { date, code, entry_type, qty, amount, account_id, notes } = req.body;
-        await pool.query(
-            `UPDATE stock_entries SET date = $1, code = $2, entry_type = $3, qty = $4, amount = $5, account_id = $6, notes = $7
-             WHERE id = $8`,
-            [date, code, entry_type, Number(qty) || 0, Number(amount) || 0, account_id, notes, id]
+
+        await client.query('BEGIN');
+        const oldEntryRes = await client.query('SELECT * FROM stock_entries WHERE id = $1', [id]);
+        if (oldEntryRes.rowCount === 0) {
+            await client.query('ROLLBACK');
+            return res.status(404).json({ error: 'Entry not found' });
+        }
+
+        const oldEntry = oldEntryRes.rows[0];
+        const newQty = Number(qty) || 0;
+        const newAmt = Number(amount) || 0;
+        const newDate = date || oldEntry.date;
+        const newCode = code || oldEntry.code;
+        const newType = entry_type || oldEntry.entry_type;
+        const newAccId = Number(account_id) || Number(oldEntry.account_id) || 1;
+        const newNotes = notes !== undefined ? notes : (oldEntry.notes || '');
+        const biz = oldEntry.business_type || 'Store';
+        const sub = biz === 'Store' ? (oldEntry.sub_category || 'Perfume') : biz;
+
+        let linkedTx = null;
+        if (oldEntry.transaction_id) {
+            const txById = await client.query('SELECT * FROM transactions WHERE id = $1', [oldEntry.transaction_id]);
+            if (txById.rowCount > 0) linkedTx = txById.rows[0];
+        }
+        if (!linkedTx && (oldEntry.entry_type === 'PURCHASE' || oldEntry.entry_type === 'SALE')) {
+            const oldTxType = oldEntry.entry_type === 'PURCHASE' ? 'EXPENSE' : 'INCOME';
+            const txFallback = await client.query(
+                `SELECT * FROM transactions
+                 WHERE account_id = $1 AND type = $2 AND amount = $3 AND description LIKE $4
+                 ORDER BY id DESC LIMIT 1`,
+                [oldEntry.account_id || 1, oldTxType, Number(oldEntry.amount) || 0, `%${oldEntry.code}%`]
+            );
+            if (txFallback.rowCount > 0) linkedTx = txFallback.rows[0];
+        }
+
+        if (linkedTx) {
+            const revChange = linkedTx.type === 'INCOME' ? -Number(linkedTx.amount) : Number(linkedTx.amount);
+            await client.query('UPDATE accounts SET balance = balance + $1 WHERE id = $2', [revChange, linkedTx.account_id]);
+        }
+
+        let newTxId = linkedTx ? linkedTx.id : null;
+        const txMeta = buildStockTransactionMeta(newType, sub, biz, newCode, newQty);
+
+        if (txMeta && newAmt > 0) {
+            if (linkedTx) {
+                await client.query(
+                    `UPDATE transactions
+                     SET date = $1, type = $2, amount = $3, description = $4, category = $5, account_id = $6
+                     WHERE id = $7`,
+                    [newDate, txMeta.txType, newAmt, txMeta.description, txMeta.category, newAccId, linkedTx.id]
+                );
+                newTxId = linkedTx.id;
+            } else {
+                const insertedTx = await client.query(
+                    `INSERT INTO transactions (date, type, amount, description, category, account_id)
+                     VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
+                    [newDate, txMeta.txType, newAmt, txMeta.description, txMeta.category, newAccId]
+                );
+                newTxId = insertedTx.rows[0].id;
+            }
+
+            const newBalanceChange = txMeta.txType === 'INCOME' ? newAmt : -newAmt;
+            await client.query('UPDATE accounts SET balance = balance + $1 WHERE id = $2', [newBalanceChange, newAccId]);
+        } else if (linkedTx) {
+            await client.query('DELETE FROM transactions WHERE id = $1', [linkedTx.id]);
+            newTxId = null;
+        }
+
+        await client.query(
+            `UPDATE stock_entries
+             SET date = $1, code = $2, entry_type = $3, qty = $4, amount = $5, account_id = $6, notes = $7, transaction_id = $8
+             WHERE id = $9`,
+            [newDate, newCode, newType, newQty, newAmt, newAccId, newNotes, newTxId, id]
         );
+
+        await client.query('COMMIT');
         res.json({ message: 'Entry updated!' });
     } catch (err) {
+        await client.query('ROLLBACK');
         res.status(500).json({ error: err.message });
+    } finally {
+        client.release();
     }
 });
 
@@ -599,21 +696,37 @@ app.delete('/api/erp/entries/:id', async (req, res) => {
         }
 
         const entry = entryRes.rows[0];
-        let balanceChange = 0;
-        if (entry.entry_type === 'PURCHASE') {
-            balanceChange = Number(entry.amount) || 0;
-        } else if (entry.entry_type === 'SALE') {
-            balanceChange = -(Number(entry.amount) || 0);
+        let deletedLinkedTx = false;
+
+        if (entry.transaction_id) {
+            const txRes = await client.query('SELECT * FROM transactions WHERE id = $1', [entry.transaction_id]);
+            if (txRes.rowCount > 0) {
+                const tx = txRes.rows[0];
+                const revChange = tx.type === 'INCOME' ? -Number(tx.amount) : Number(tx.amount);
+                await client.query('UPDATE accounts SET balance = balance + $1 WHERE id = $2', [revChange, tx.account_id]);
+                await client.query('DELETE FROM transactions WHERE id = $1', [tx.id]);
+                deletedLinkedTx = true;
+            }
         }
 
-        if (balanceChange !== 0) {
-            await client.query('UPDATE accounts SET balance = balance + $1 WHERE id = $2', [balanceChange, entry.account_id]);
+        if (!deletedLinkedTx) {
+            let balanceChange = 0;
+            if (entry.entry_type === 'PURCHASE') {
+                balanceChange = Number(entry.amount) || 0;
+            } else if (entry.entry_type === 'SALE') {
+                balanceChange = -(Number(entry.amount) || 0);
+            }
+
+            if (balanceChange !== 0) {
+                await client.query('UPDATE accounts SET balance = balance + $1 WHERE id = $2', [balanceChange, entry.account_id]);
+            }
+
+            await client.query(
+                'DELETE FROM transactions WHERE account_id = $1 AND amount = $2 AND description LIKE $3',
+                [entry.account_id, entry.amount, `%${entry.code}%`]
+            );
         }
 
-        await client.query(
-            'DELETE FROM transactions WHERE account_id = $1 AND amount = $2 AND description LIKE $3',
-            [entry.account_id, entry.amount, `%${entry.code}%`]
-        );
         await client.query('DELETE FROM stock_entries WHERE id = $1', [entryId]);
         await client.query('COMMIT');
 

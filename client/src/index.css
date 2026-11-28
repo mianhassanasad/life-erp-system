@@ -353,3 +353,8 @@ body {
   flex: 1 1 auto;
   transition: all 0.2s;
 }
+@media (max-width: 640px) {
+  .app-container {
+    padding-bottom: 84px;
+  }
+}
