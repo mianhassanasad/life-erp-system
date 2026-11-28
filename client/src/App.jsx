@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import FinanceModule from './components/FinanceModule';
 import StockModule from './components/StockModule';
 import TransactionModal from './modals/TransactionModal';
@@ -20,7 +20,7 @@ function App() {
   const [isMobile, setIsMobile] = useState(
     typeof window !== 'undefined' ? window.innerWidth <= 640 : false
   );
-  
+
   const [accounts, setAccounts] = useState([]);
   const [transactions, setTransactions] = useState([]);
   const [budgets, setBudgets] = useState([]);
@@ -28,7 +28,20 @@ function App() {
   const [stockEntries, setStockEntries] = useState([]);
   const [birdPairs, setBirdPairs] = useState([]);
   const [birdClutches, setBirdClutches] = useState([]);
-  
+
+  // Sync, validation & UI feedback state
+  const [isLoadingData, setIsLoadingData] = useState(false);
+  const [syncError, setSyncError] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [toast, setToast] = useState(null);
+  const [confirmState, setConfirmState] = useState({
+    isOpen: false,
+    title: '',
+    message: '',
+    confirmLabel: 'Confirm',
+    onConfirm: null
+  });
+
   // Modals state
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isTransferModalOpen, setIsTransferModalOpen] = useState(false);
@@ -39,7 +52,7 @@ function App() {
   const [isBudgetModalOpen, setIsBudgetModalOpen] = useState(false);
   const [isPairModalOpen, setIsPairModalOpen] = useState(false);
   const [isClutchModalOpen, setIsClutchModalOpen] = useState(false);
-  
+
   const [selectedAccount, setSelectedAccount] = useState(null);
   const [editingTransaction, setEditingTransaction] = useState(null);
   const [editingEntry, setEditingEntry] = useState(null);
@@ -55,16 +68,84 @@ function App() {
 
   const [formData, setFormData] = useState({ date: new Date().toISOString().split('T')[0], type: 'EXPENSE', amount: '', description: '', category: 'Home', account_id: '1' });
   const [transferForm, setTransferForm] = useState({ date: new Date().toISOString().split('T')[0], amount: '', from_account_id: '1', to_account_id: '2', description: '' });
-  
+
   const [entryForm, setEntryForm] = useState({ date: new Date().toISOString().split('T')[0], code: '', entry_type: 'PURCHASE', qty: 1, amount: '', account_id: '1', notes: '' });
   const [sharedForm, setSharedForm] = useState({ date: new Date().toISOString().split('T')[0], expense_type: 'Medicine', title: '', total_amount: '', account_id: '1', selected_codes: [] });
   const [budgetForm, setBudgetForm] = useState({ month: new Date().toISOString().slice(0, 7), category: 'Harram', budget_limit: '' });
   const [pairForm, setPairForm] = useState({ cage_no: '', male_code: '', female_code: '', mutation: '', start_date: new Date().toISOString().split('T')[0], notes: '' });
   const [clutchForm, setClutchForm] = useState({ lay_date: new Date().toISOString().split('T')[0], total_eggs: '', fertile_eggs: '', dead_in_shell: '', babies_hatched: '', notes: '' });
 
-  const fetchData = () => {
-    fetch(`${API_URL}/api/accounts`).then(r => r.json()).then(d => {
-      const accs = d.accounts || [];
+  const showToast = useCallback((message, type = 'success') => {
+    setToast({ id: Date.now(), message, type });
+  }, []);
+
+  useEffect(() => {
+    if (!toast) return;
+    const timer = setTimeout(() => setToast(null), 3200);
+    return () => clearTimeout(timer);
+  }, [toast]);
+
+  const requestConfirm = ({ title, message, confirmLabel = 'Delete', onConfirm }) => {
+    setConfirmState({
+      isOpen: true,
+      title,
+      message,
+      confirmLabel,
+      onConfirm
+    });
+  };
+
+  const closeConfirm = () => {
+    setConfirmState({
+      isOpen: false,
+      title: '',
+      message: '',
+      confirmLabel: 'Confirm',
+      onConfirm: null
+    });
+  };
+
+  const validatePositiveNumber = (val, label, allowZero = false) => {
+    const num = Number(val);
+    if (val === '' || val === null || Number.isNaN(num)) {
+      showToast(`${label} enter karein.`, 'error');
+      return false;
+    }
+    if (allowZero ? num < 0 : num <= 0) {
+      showToast(
+        allowZero ? `${label} negative nahi ho sakta.` : `${label} 0 se zyada hona chahiye.`,
+        'error'
+      );
+      return false;
+    }
+    return true;
+  };
+
+  const fetchData = useCallback(async () => {
+    setIsLoadingData(true);
+    setSyncError('');
+    try {
+      const [accRes, txRes, budRes, birdRes, erpRes] = await Promise.all([
+        fetch(`${API_URL}/api/accounts`),
+        fetch(`${API_URL}/api/transactions`),
+        fetch(`${API_URL}/api/budgets`),
+        fetch(`${API_URL}/api/bird-breeding`),
+        fetch(`${API_URL}/api/erp/items`)
+      ]);
+
+      if (!accRes.ok || !txRes.ok || !budRes.ok || !birdRes.ok || !erpRes.ok) {
+        throw new Error('Server se data load karne mein masla aaya.');
+      }
+
+      const [accData, txData, budData, birdData, erpData] = await Promise.all([
+        accRes.json(),
+        txRes.json(),
+        budRes.json(),
+        birdRes.json(),
+        erpRes.json()
+      ]);
+
+      const accs = accData.accounts || [];
       setAccounts(accs);
       if (accs.length > 0) {
         const defId = accs[0].id.toString();
@@ -73,26 +154,26 @@ function App() {
         setEntryForm(p => ({ ...p, account_id: p.account_id || defId }));
         setSharedForm(p => ({ ...p, account_id: p.account_id || defId }));
       }
-    }).catch(() => {});
 
-    fetch(`${API_URL}/api/transactions`).then(r => r.json()).then(d => setTransactions(d.transactions || [])).catch(() => {});
-    fetch(`${API_URL}/api/budgets`).then(r => r.json()).then(d => setBudgets(d.budgets || [])).catch(() => {});
-    fetch(`${API_URL}/api/bird-breeding`).then(r => r.json()).then(d => {
-      setBirdPairs(d.pairs || []);
-      setBirdClutches(d.clutches || []);
-    }).catch(() => {});
-    fetch(`${API_URL}/api/erp/items`).then(r => r.json()).then(d => {
-      setStockItems(d.items || []);
-      setStockEntries(d.entries || []);
-    }).catch(() => {});
-  };
+      setTransactions(txData.transactions || []);
+      setBudgets(budData.budgets || []);
+      setBirdPairs(birdData.pairs || []);
+      setBirdClutches(birdData.clutches || []);
+      setStockItems(erpData.items || []);
+      setStockEntries(erpData.entries || []);
+    } catch (err) {
+      setSyncError(err.message || 'Network error: data sync nahi ho saka.');
+    } finally {
+      setIsLoadingData(false);
+    }
+  }, []);
 
   useEffect(() => {
     fetchData();
     const handleResize = () => setIsMobile(window.innerWidth <= 640);
     window.addEventListener('resize', handleResize);
     return () => window.removeEventListener('resize', handleResize);
-  }, []);
+  }, [fetchData]);
 
   const openBudgetModal = () => {
     setBudgetForm(prev => ({
@@ -100,6 +181,30 @@ function App() {
       month: reportMonth || new Date().toISOString().slice(0, 7)
     }));
     setIsBudgetModalOpen(true);
+  };
+
+  const exportJSONBackup = () => {
+    const backupPayload = {
+      exportedAt: new Date().toISOString(),
+      app: 'Life ERP System',
+      accounts,
+      transactions,
+      budgets,
+      stockItems,
+      stockEntries,
+      birdPairs,
+      birdClutches
+    };
+    const blob = new Blob([JSON.stringify(backupPayload, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `Life_ERP_Backup_${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+    showToast('JSON backup download ho gaya.');
   };
 
   const totalIncome = transactions.filter(t => t.type === 'INCOME').reduce((acc, c) => acc + (Number(c.amount) || 0), 0);
@@ -113,21 +218,105 @@ function App() {
 
   return (
     <div className="app-container">
+      {toast && (
+        <div
+          role="status"
+          style={{
+            position: 'fixed',
+            top: '16px',
+            right: '16px',
+            zIndex: 2000,
+            background: toast.type === 'error' ? '#7f1d1d' : '#064e3b',
+            color: toast.type === 'error' ? '#fecaca' : '#d1fae5',
+            border: `1px solid ${toast.type === 'error' ? '#f87171' : '#34d399'}`,
+            padding: '10px 14px',
+            borderRadius: '8px',
+            fontSize: '13px',
+            fontWeight: 'bold',
+            boxShadow: '0 8px 24px rgba(0, 0, 0, 0.45)',
+            maxWidth: 'calc(100vw - 32px)'
+          }}
+        >
+          {toast.type === 'error' ? '⚠️ ' : '✅ '}
+          {toast.message}
+        </div>
+      )}
+
       <header
         className="header"
-        style={isMobile ? { flexDirection: 'column', alignItems: 'flex-start', gap: '8px' } : undefined}
+        style={isMobile ? { flexDirection: 'column', alignItems: 'flex-start', gap: '10px' } : undefined}
       >
         <div className="header-title" onClick={() => setActiveModule('dashboard')} style={{ cursor: 'pointer' }}>
           <h1>Life ERP System</h1>
           <span>Professional Master Stock & Finance Suite</span>
         </div>
-        <div style={{ color: '#9ca3af', fontSize: '13px' }}>Welcome, Mian Hassan</div>
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '10px',
+            flexWrap: 'wrap',
+            width: isMobile ? '100%' : 'auto',
+            justifyContent: isMobile ? 'space-between' : 'flex-end'
+          }}
+        >
+          <span style={{ color: '#9ca3af', fontSize: '13px' }}>Welcome, Mian Hassan</span>
+          <button
+            type="button"
+            onClick={exportJSONBackup}
+            className="btn-primary"
+            style={{
+              background: '#1f2937',
+              color: '#38bdf8',
+              border: '1px solid #374151',
+              fontSize: '12px',
+              padding: '6px 10px'
+            }}
+          >
+            💾 JSON Backup
+          </button>
+        </div>
       </header>
+
+      {syncError && (
+        <div
+          style={{
+            background: '#450a0a',
+            border: '1px solid #ef4444',
+            color: '#fecaca',
+            padding: '10px 14px',
+            borderRadius: '8px',
+            marginBottom: '14px',
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: '10px',
+            flexWrap: 'wrap',
+            fontSize: '13px'
+          }}
+        >
+          <span>⚠️ {syncError}</span>
+          <button
+            type="button"
+            onClick={fetchData}
+            disabled={isLoadingData}
+            className="btn-primary"
+            style={{ background: '#ef4444', color: '#fff', fontSize: '12px', padding: '6px 12px' }}
+          >
+            {isLoadingData ? 'Syncing...' : 'Retry'}
+          </button>
+        </div>
+      )}
 
       <div className="tabs-bar" style={{ marginBottom: isMobile ? '16px' : '24px' }}>
         <button onClick={() => setActiveModule('dashboard')} className={`tab-btn ${activeModule === 'dashboard' ? 'active' : ''}`}>🏠 Main Hub</button>
         <button onClick={() => setActiveModule('finance')} className={`tab-btn ${activeModule === 'finance' ? 'active' : ''}`}>💳 Accounts & Finance</button>
         <button onClick={() => setActiveModule('business')} className={`tab-btn ${activeModule === 'business' ? 'active' : ''}`}>📊 Master Stock Sheet</button>
+        {isLoadingData && (
+          <span style={{ fontSize: '12px', color: '#9ca3af', alignSelf: 'center', marginLeft: 'auto' }}>
+            Syncing...
+          </span>
+        )}
       </div>
 
       {activeModule === 'dashboard' && (
@@ -147,7 +336,7 @@ function App() {
       )}
 
       {activeModule === 'finance' && (
-        <FinanceModule 
+        <FinanceModule
           financeTab={financeTab} setFinanceTab={setFinanceTab}
           totalIncome={totalIncome} totalExpense={totalExpense} totalBalance={totalBalance}
           setIsBudgetModalOpen={openBudgetModal} setIsTransferModalOpen={setIsTransferModalOpen}
@@ -167,13 +356,35 @@ function App() {
             document.body.appendChild(link);
             link.click();
             document.body.removeChild(link);
+            showToast(`CSV report (${reportMonth}) export ho gayi.`);
           }}
           setSelectedAccount={setSelectedAccount} setIsAccountModalOpen={setIsAccountModalOpen} fetchData={fetchData}
+          onRequestDeleteTransaction={(t) => {
+            requestConfirm({
+              title: 'Delete Transaction',
+              message: `"${t.description || t.category}" (Rs. ${Number(t.amount).toLocaleString()}) delete karna chahtay hain?`,
+              confirmLabel: 'Delete',
+              onConfirm: async () => {
+                setIsSubmitting(true);
+                try {
+                  const res = await fetch(`${API_URL}/api/transactions/${t.id}`, { method: 'DELETE' });
+                  if (!res.ok) throw new Error('Transaction delete nahi ho saki.');
+                  showToast('Transaction delete ho gayi.');
+                  await fetchData();
+                } catch (err) {
+                  showToast(err.message || 'Delete mein error aaya.', 'error');
+                } finally {
+                  setIsSubmitting(false);
+                  closeConfirm();
+                }
+              }
+            });
+          }}
         />
       )}
 
       {activeModule === 'business' && (
-        <StockModule 
+        <StockModule
           businessTab={businessTab} setBusinessTab={setBusinessTab}
           storeCategories={storeCategories} storeSubCategory={storeSubCategory} setStoreSubCategory={setStoreSubCategory}
           birdSubTab={birdSubTab} setBirdSubTab={setBirdSubTab} bizSubView={bizSubView} setBizSubView={setBizSubView}
@@ -182,95 +393,313 @@ function App() {
           filteredItems={filteredItems} filteredEntries={filteredEntries} birdPairs={birdPairs} birdClutches={birdClutches}
           birdStockItems={birdStockItems} setIsPairModalOpen={setIsPairModalOpen} setSelectedPairForClutch={setSelectedPairForClutch}
           setIsClutchModalOpen={setIsClutchModalOpen} setViewingItem={setViewingItem} setIsViewModalOpen={setIsViewModalOpen}
-          handleDeleteEntry={(id) => { if(window.confirm("Delete entry?")) fetch(`${API_URL}/api/erp/entries/${id}`, { method: 'DELETE' }).then(fetchData); }}
+          handleDeleteEntry={(id) => {
+            requestConfirm({
+              title: 'Delete Stock Entry',
+              message: 'Kya aap waqai is stock entry ko delete karna chahtay hain?',
+              confirmLabel: 'Delete',
+              onConfirm: async () => {
+                setIsSubmitting(true);
+                try {
+                  const res = await fetch(`${API_URL}/api/erp/entries/${id}`, { method: 'DELETE' });
+                  if (!res.ok) throw new Error('Entry delete nahi ho saki.');
+                  showToast('Entry delete ho gayi.');
+                  await fetchData();
+                } catch (err) {
+                  showToast(err.message || 'Delete mein error aaya.', 'error');
+                } finally {
+                  setIsSubmitting(false);
+                  closeConfirm();
+                }
+              }
+            });
+          }}
+          onRequestDeletePair={(pair) => {
+            requestConfirm({
+              title: 'Delete Breeding Pair',
+              message: `Cage #${pair.cage_no} (${pair.male_code} × ${pair.female_code}) pair delete karna chahtay hain?`,
+              confirmLabel: 'Delete',
+              onConfirm: async () => {
+                setIsSubmitting(true);
+                try {
+                  const res = await fetch(`${API_URL}/api/bird-breeding/pairs/${pair.id}`, { method: 'DELETE' });
+                  if (!res.ok) throw new Error('Pair delete nahi ho saka.');
+                  showToast('Breeding pair delete ho gaya.');
+                  await fetchData();
+                } catch (err) {
+                  showToast(err.message || 'Delete mein error aaya.', 'error');
+                } finally {
+                  setIsSubmitting(false);
+                  closeConfirm();
+                }
+              }
+            });
+          }}
+          onRequestDeleteClutch={(clutch) => {
+            requestConfirm({
+              title: 'Delete Clutch Record',
+              message: `${clutch.lay_date} ki clutch entry delete karna chahtay hain?`,
+              confirmLabel: 'Delete',
+              onConfirm: async () => {
+                setIsSubmitting(true);
+                try {
+                  const res = await fetch(`${API_URL}/api/bird-breeding/clutches/${clutch.id}`, { method: 'DELETE' });
+                  if (!res.ok) throw new Error('Clutch delete nahi ho saki.');
+                  showToast('Clutch record delete ho gaya.');
+                  await fetchData();
+                } catch (err) {
+                  showToast(err.message || 'Delete mein error aaya.', 'error');
+                } finally {
+                  setIsSubmitting(false);
+                  closeConfirm();
+                }
+              }
+            });
+          }}
           fetchData={fetchData}
         />
       )}
 
       {/* MODALS */}
-      <TransactionModal 
+      <TransactionModal
         isOpen={isModalOpen} onClose={() => setIsModalOpen(false)} editingTransaction={editingTransaction}
         formData={formData} setFormData={setFormData} accounts={accounts} expenseCategories={expenseCategories} incomeCategories={incomeCategories}
-        onSubmit={e => {
+        isSubmitting={isSubmitting}
+        onSubmit={async e => {
           e.preventDefault();
-          const url = editingTransaction ? `${API_URL}/api/transactions/${editingTransaction.id}` : `${API_URL}/api/transactions`;
-          fetch(url, { method: editingTransaction ? 'PUT' : 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(formData) })
-            .then(() => { setIsModalOpen(false); fetchData(); });
+          if (isSubmitting) return;
+          if (!validatePositiveNumber(formData.amount, 'Amount', false)) return;
+          setIsSubmitting(true);
+          try {
+            const url = editingTransaction ? `${API_URL}/api/transactions/${editingTransaction.id}` : `${API_URL}/api/transactions`;
+            const res = await fetch(url, {
+              method: editingTransaction ? 'PUT' : 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(formData)
+            });
+            if (!res.ok) throw new Error('Transaction save nahi ho saki.');
+            showToast(editingTransaction ? 'Transaction update ho gayi.' : 'Transaction save ho gayi.');
+            setIsModalOpen(false);
+            await fetchData();
+          } catch (err) {
+            showToast(err.message || 'Save karte waqt error aaya.', 'error');
+          } finally {
+            setIsSubmitting(false);
+          }
         }}
       />
 
-      <EntryModal 
+      <EntryModal
         isOpen={isEntryModalOpen} onClose={() => setIsEntryModalOpen(false)} editingEntry={editingEntry}
         entryForm={entryForm} setEntryForm={setEntryForm} currentSubCat={currentSubCat} accounts={accounts}
-        onSubmit={e => {
+        isSubmitting={isSubmitting}
+        onSubmit={async e => {
           e.preventDefault();
-          const url = editingEntry ? `${API_URL}/api/erp/entries/${editingEntry.id}` : `${API_URL}/api/erp/entries`;
-          fetch(url, {
-            method: editingEntry ? 'PUT' : 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ ...entryForm, code: entryForm.code.toUpperCase(), business_type: businessTab, sub_category: currentSubCat })
-          }).then(() => { setIsEntryModalOpen(false); setEditingEntry(null); fetchData(); });
+          if (isSubmitting) return;
+          if (!entryForm.code || !entryForm.code.trim()) {
+            showToast('Item/Ring code zaroori hai.', 'error');
+            return;
+          }
+          if (!validatePositiveNumber(entryForm.qty, 'Quantity', false)) return;
+          if (!validatePositiveNumber(entryForm.amount, 'Amount', true)) return;
+          setIsSubmitting(true);
+          try {
+            const url = editingEntry ? `${API_URL}/api/erp/entries/${editingEntry.id}` : `${API_URL}/api/erp/entries`;
+            const res = await fetch(url, {
+              method: editingEntry ? 'PUT' : 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ ...entryForm, code: entryForm.code.trim().toUpperCase(), business_type: businessTab, sub_category: currentSubCat })
+            });
+            if (!res.ok) throw new Error('Entry save nahi ho saki.');
+            showToast(editingEntry ? 'Entry update ho gayi.' : 'Entry save ho gayi.');
+            setIsEntryModalOpen(false);
+            setEditingEntry(null);
+            await fetchData();
+          } catch (err) {
+            showToast(err.message || 'Entry save karne mein masla aaya.', 'error');
+          } finally {
+            setIsSubmitting(false);
+          }
         }}
       />
 
-      <SharedModal 
+      <SharedModal
         isOpen={isSharedModalOpen} onClose={() => setIsSharedModalOpen(false)} sharedForm={sharedForm}
         setSharedForm={setSharedForm} currentSubCat={currentSubCat} filteredItems={filteredItems} accounts={accounts}
-        onSubmit={e => {
+        isSubmitting={isSubmitting}
+        onSubmit={async e => {
           e.preventDefault();
-          fetch(`${API_URL}/api/erp/shared-expense`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ ...sharedForm, business_type: businessTab, sub_category: currentSubCat })
-          }).then(r => r.json()).then(res => {
-            if (res.error) alert(res.error);
-            else { setIsSharedModalOpen(false); fetchData(); }
-          });
+          if (isSubmitting) return;
+          if (!validatePositiveNumber(sharedForm.total_amount, 'Total Amount', false)) return;
+          setIsSubmitting(true);
+          try {
+            const r = await fetch(`${API_URL}/api/erp/shared-expense`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ ...sharedForm, business_type: businessTab, sub_category: currentSubCat })
+            });
+            const res = await r.json();
+            if (!r.ok || res.error) {
+              showToast(res.error || 'Shared expense save nahi ho saka.', 'error');
+            } else {
+              showToast('Shared expense divide aur save ho gaya.');
+              setIsSharedModalOpen(false);
+              await fetchData();
+            }
+          } catch (err) {
+            showToast(err.message || 'Shared expense mein error aaya.', 'error');
+          } finally {
+            setIsSubmitting(false);
+          }
         }}
       />
 
-      <BudgetModal 
+      <BudgetModal
         isOpen={isBudgetModalOpen} onClose={() => setIsBudgetModalOpen(false)} budgetForm={budgetForm}
         setBudgetForm={setBudgetForm} expenseCategories={expenseCategories}
-        onSubmit={e => {
+        isSubmitting={isSubmitting}
+        onSubmit={async e => {
           e.preventDefault();
-          const payload = {
-            ...budgetForm,
-            month: budgetForm.month || reportMonth || new Date().toISOString().slice(0, 7)
-          };
-          fetch(`${API_URL}/api/budgets`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
-            .then(() => { setIsBudgetModalOpen(false); fetchData(); });
+          if (isSubmitting) return;
+          if (!validatePositiveNumber(budgetForm.budget_limit, 'Budget Limit', true)) return;
+          setIsSubmitting(true);
+          try {
+            const payload = {
+              ...budgetForm,
+              month: budgetForm.month || reportMonth || new Date().toISOString().slice(0, 7)
+            };
+            const res = await fetch(`${API_URL}/api/budgets`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(payload)
+            });
+            if (!res.ok) throw new Error('Budget save nahi ho saka.');
+            showToast(`Budget (${payload.month}) save ho gaya.`);
+            setIsBudgetModalOpen(false);
+            await fetchData();
+          } catch (err) {
+            showToast(err.message || 'Budget save karne mein masla aaya.', 'error');
+          } finally {
+            setIsSubmitting(false);
+          }
         }}
       />
 
-      <PairModal 
+      <PairModal
         isOpen={isPairModalOpen} onClose={() => setIsPairModalOpen(false)} pairForm={pairForm}
         setPairForm={setPairForm} birdStockItems={birdStockItems}
-        onSubmit={e => {
+        isSubmitting={isSubmitting}
+        onSubmit={async e => {
           e.preventDefault();
-          fetch(`${API_URL}/api/bird-breeding/pairs`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(pairForm) })
-            .then(() => { setIsPairModalOpen(false); fetchData(); });
+          if (isSubmitting) return;
+          setIsSubmitting(true);
+          try {
+            const res = await fetch(`${API_URL}/api/bird-breeding/pairs`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(pairForm)
+            });
+            if (!res.ok) throw new Error('Pair add nahi ho saka.');
+            showToast('Breeding pair add ho gaya.');
+            setIsPairModalOpen(false);
+            await fetchData();
+          } catch (err) {
+            showToast(err.message || 'Pair save karne mein error aaya.', 'error');
+          } finally {
+            setIsSubmitting(false);
+          }
         }}
       />
 
-      <ClutchModal 
+      <ClutchModal
         isOpen={isClutchModalOpen} onClose={() => setIsClutchModalOpen(false)} clutchForm={clutchForm}
         setClutchForm={setClutchForm} selectedPairForClutch={selectedPairForClutch}
-        onSubmit={e => {
+        isSubmitting={isSubmitting}
+        onSubmit={async e => {
           e.preventDefault();
-          fetch(`${API_URL}/api/bird-breeding/clutches`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...clutchForm, pair_id: selectedPairForClutch.id }) })
-            .then(() => { setIsClutchModalOpen(false); fetchData(); });
+          if (isSubmitting) return;
+          if (!validatePositiveNumber(clutchForm.total_eggs, 'Total Eggs', true)) return;
+          setIsSubmitting(true);
+          try {
+            const res = await fetch(`${API_URL}/api/bird-breeding/clutches`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ ...clutchForm, pair_id: selectedPairForClutch.id })
+            });
+            if (!res.ok) throw new Error('Clutch record nahi ho saka.');
+            showToast('Clutch record save ho gaya.');
+            setIsClutchModalOpen(false);
+            await fetchData();
+          } catch (err) {
+            showToast(err.message || 'Clutch save karne mein error aaya.', 'error');
+          } finally {
+            setIsSubmitting(false);
+          }
         }}
       />
+
+      {isViewModalOpen && viewingItem && (
+        <div className="modal-overlay" style={{ zIndex: 1400 }}>
+          <div className="modal-content" style={{ maxWidth: '440px', textAlign: 'left' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px', borderBottom: '1px solid #1f2937', paddingBottom: '10px' }}>
+              <h3 style={{ margin: 0, color: '#38bdf8', fontSize: '16px' }}>Item Summary — {viewingItem.code}</h3>
+              <button
+                type="button"
+                onClick={() => { setIsViewModalOpen(false); setViewingItem(null); }}
+                style={{ background: 'none', border: 'none', color: '#9ca3af', cursor: 'pointer', fontSize: '18px' }}
+              >
+                ✕
+              </button>
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', fontSize: '13px', color: '#d1d5db' }}>
+              <div><strong style={{ color: '#9ca3af' }}>Category:</strong> {viewingItem.sub_category || viewingItem.business_type}</div>
+              <div><strong style={{ color: '#9ca3af' }}>Stock Qty:</strong> <span style={{ color: '#34d399', fontWeight: 'bold' }}>{viewingItem.stock}</span></div>
+              <div><strong style={{ color: '#9ca3af' }}>Purchase:</strong> {viewingItem.purchase_date} (Rs. {Number(viewingItem.purchase_price || 0).toLocaleString()})</div>
+              <div><strong style={{ color: '#9ca3af' }}>Sale:</strong> {viewingItem.sale_date && viewingItem.sale_date !== '-' ? `${viewingItem.sale_date} (Rs. {Number(viewingItem.sale_price || 0).toLocaleString()})` : 'Not Sold Yet'}</div>
+              <div><strong style={{ color: '#9ca3af' }}>Shared Cost:</strong> <span style={{ color: '#f59e0b' }}>Rs. {Math.round(Number(viewingItem.shared_amount) || 0).toLocaleString()}</span></div>
+              <div><strong style={{ color: '#9ca3af' }}>Total Cost:</strong> Rs. {Number(viewingItem.purchase_amount || 0).toLocaleString()}</div>
+              <div><strong style={{ color: '#9ca3af' }}>Net Profit:</strong> <span style={{ color: (Number(viewingItem.net_profit) || 0) >= 0 ? '#34d399' : '#f87171', fontWeight: 'bold' }}>Rs. {Math.round(Number(viewingItem.net_profit) || 0).toLocaleString()}</span></div>
+            </div>
+            <button
+              type="button"
+              onClick={() => { setIsViewModalOpen(false); setViewingItem(null); }}
+              className="btn-primary"
+              style={{ width: '100%', marginTop: '16px', background: '#374151' }}
+            >
+              Close
+            </button>
+          </div>
+        </div>
+      )}
 
       {isTransferModalOpen && (
         <div className="modal-overlay">
           <div className="modal-content">
             <h3 style={{ marginTop: 0 }}>Transfer</h3>
-            <form onSubmit={e => {
+            <form onSubmit={async e => {
               e.preventDefault();
-              fetch(`${API_URL}/api/transfer`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(transferForm) })
-                .then(() => { setIsTransferModalOpen(false); fetchData(); });
+              if (isSubmitting) return;
+              if (!validatePositiveNumber(transferForm.amount, 'Amount', false)) return;
+              if (transferForm.from_account_id === transferForm.to_account_id) {
+                showToast('From aur To account alag hone chahiye.', 'error');
+                return;
+              }
+              setIsSubmitting(true);
+              try {
+                const res = await fetch(`${API_URL}/api/transfer`, {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify(transferForm)
+                });
+                if (!res.ok) throw new Error('Transfer complete nahi ho saka.');
+                showToast('Transfer mukammal ho gaya.');
+                setIsTransferModalOpen(false);
+                await fetchData();
+              } catch (err) {
+                showToast(err.message || 'Transfer mein error aaya.', 'error');
+              } finally {
+                setIsSubmitting(false);
+              }
             }}>
               <div className="grid-2">
                 <div className="form-group"><label>From</label>
@@ -287,7 +716,9 @@ function App() {
               <div className="form-group"><label>Amount</label><input type="number" required value={transferForm.amount} onChange={e => setTransferForm({ ...transferForm, amount: e.target.value })} className="form-control" /></div>
               <div style={{ display: 'flex', flexDirection: isMobile ? 'column' : 'row', gap: '10px', marginTop: '16px' }}>
                 <button type="button" onClick={() => setIsTransferModalOpen(false)} className="btn-primary" style={{ background: '#374151', flex: 1 }}>Cancel</button>
-                <button type="submit" className="btn-primary" style={{ flex: 1, background: '#38bdf8' }}>Transfer</button>
+                <button type="submit" disabled={isSubmitting} className="btn-primary" style={{ flex: 1, background: '#38bdf8' }}>
+                  {isSubmitting ? 'Saving...' : 'Transfer'}
+                </button>
               </div>
             </form>
           </div>
@@ -320,6 +751,35 @@ function App() {
               ))}
             </div>
             <button onClick={() => setIsAccountModalOpen(false)} className="btn-primary" style={{ width: '100%', marginTop: '12px', background: '#374151' }}>Close</button>
+          </div>
+        </div>
+      )}
+
+      {confirmState.isOpen && (
+        <div className="modal-overlay" style={{ zIndex: 1500 }}>
+          <div className="modal-content" style={{ maxWidth: '400px' }}>
+            <h3 style={{ marginTop: 0, color: '#f87171' }}>{confirmState.title}</h3>
+            <p style={{ color: '#d1d5db', fontSize: '14px', lineHeight: 1.5 }}>{confirmState.message}</p>
+            <div style={{ display: 'flex', flexDirection: isMobile ? 'column' : 'row', gap: '10px', marginTop: '18px' }}>
+              <button
+                type="button"
+                onClick={closeConfirm}
+                disabled={isSubmitting}
+                className="btn-primary"
+                style={{ background: '#374151', flex: 1 }}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => confirmState.onConfirm && confirmState.onConfirm()}
+                disabled={isSubmitting}
+                className="btn-primary"
+                style={{ background: '#ef4444', color: '#fff', flex: 1 }}
+              >
+                {isSubmitting ? 'Processing...' : confirmState.confirmLabel}
+              </button>
+            </div>
           </div>
         </div>
       )}

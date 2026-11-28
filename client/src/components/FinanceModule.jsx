@@ -2,12 +2,21 @@ import { useState, useEffect } from 'react';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
 
+function getPreviousMonthStr(monthStr) {
+  if (!monthStr || !/^\d{4}-\d{2}$/.test(monthStr)) return '';
+  const [year, month] = monthStr.split('-').map(Number);
+  const d = new Date(year, month - 2, 1);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  return `${y}-${m}`;
+}
+
 export default function FinanceModule({
   financeTab, setFinanceTab, totalIncome, totalExpense, totalBalance,
   setIsBudgetModalOpen, setIsTransferModalOpen, setIsModalOpen, setEditingTransaction,
   setFormData, accounts, transactions, expenseCategories, filterCategory, setFilterCategory,
   budgets, reportMonth, setReportMonth, exportToCSV, setSelectedAccount, setIsAccountModalOpen,
-  fetchData
+  onRequestDeleteTransaction
 }) {
   const [isMobile, setIsMobile] = useState(
     typeof window !== 'undefined' ? window.innerWidth <= 640 : false
@@ -15,6 +24,8 @@ export default function FinanceModule({
   const [budgetMonth, setBudgetMonth] = useState(
     reportMonth || new Date().toISOString().slice(0, 7)
   );
+  const [searchQuery, setSearchQuery] = useState('');
+  const [filterType, setFilterType] = useState('ALL');
 
   useEffect(() => {
     const handleResize = () => setIsMobile(window.innerWidth <= 640);
@@ -28,7 +39,47 @@ export default function FinanceModule({
     }
   }, [reportMonth]);
 
-  const displayedTransactions = filterCategory === 'ALL' ? transactions : transactions.filter(t => t.category === filterCategory);
+  const normalizedSearch = searchQuery.trim().toLowerCase();
+  const displayedTransactions = transactions.filter(t => {
+    if (filterCategory !== 'ALL' && t.category !== filterCategory) return false;
+    if (filterType !== 'ALL' && t.type !== filterType) return false;
+    if (normalizedSearch) {
+      const accObj = accounts.find(a => a.id === t.account_id);
+      const accName = accObj ? accObj.name.toLowerCase() : 'wallet';
+      const desc = (t.description || '').toLowerCase();
+      const cat = (t.category || '').toLowerCase();
+      const dt = (t.date || '').toLowerCase();
+      if (!desc.includes(normalizedSearch) && !cat.includes(normalizedSearch) && !accName.includes(normalizedSearch) && !dt.includes(normalizedSearch)) {
+        return false;
+      }
+    }
+    return true;
+  });
+
+  const prevMonthStr = getPreviousMonthStr(reportMonth);
+  const currentMonthExpense = transactions
+    .filter(t => t.type === 'EXPENSE' && t.date && t.date.startsWith(reportMonth))
+    .reduce((s, t) => s + (Number(t.amount) || 0), 0);
+  const prevMonthExpense = prevMonthStr
+    ? transactions
+        .filter(t => t.type === 'EXPENSE' && t.date && t.date.startsWith(prevMonthStr))
+        .reduce((s, t) => s + (Number(t.amount) || 0), 0)
+    : 0;
+  const momDiff = currentMonthExpense - prevMonthExpense;
+  const momPct = prevMonthExpense > 0 ? Math.round((momDiff / prevMonthExpense) * 100) : null;
+
+  const openQuickAdd = () => {
+    setEditingTransaction(null);
+    setFormData({
+      date: new Date().toISOString().split('T')[0],
+      type: 'EXPENSE',
+      amount: '',
+      description: '',
+      category: 'Home',
+      account_id: accounts[0]?.id.toString() || '1'
+    });
+    setIsModalOpen(true);
+  };
 
   return (
     <div style={{ maxWidth: '100%', overflowX: 'clip' }}>
@@ -77,11 +128,7 @@ export default function FinanceModule({
             ⇄ Transfer
           </button>
           <button
-            onClick={() => {
-              setEditingTransaction(null);
-              setFormData({ date: new Date().toISOString().split('T')[0], type: 'EXPENSE', amount: '', description: '', category: 'Home', account_id: accounts[0]?.id.toString() || '1' });
-              setIsModalOpen(true);
-            }}
+            onClick={openQuickAdd}
             className="btn-primary"
             style={{
               fontSize: '12px',
@@ -118,78 +165,113 @@ export default function FinanceModule({
               marginBottom: '16px',
               background: '#111827',
               padding: '10px 14px',
-              borderRadius: '8px'
+              borderRadius: '8px',
+              flexWrap: 'wrap'
             }}
           >
-            <span style={{ fontSize: '13px', color: '#9ca3af' }}>🔍 Filter Category:</span>
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={e => setSearchQuery(e.target.value)}
+              placeholder="🔎 Search notes, category, wallet..."
+              className="form-control"
+              style={{ flex: '1 1 200px', maxWidth: isMobile ? '100%' : '260px' }}
+            />
+            <select
+              value={filterType}
+              onChange={e => setFilterType(e.target.value)}
+              className="form-control"
+              style={{ maxWidth: isMobile ? '100%' : '160px' }}
+            >
+              <option value="ALL">All Types</option>
+              <option value="EXPENSE">Expense Only</option>
+              <option value="INCOME">Income Only</option>
+            </select>
             <select
               value={filterCategory}
               onChange={e => setFilterCategory(e.target.value)}
               className="form-control"
-              style={{ maxWidth: isMobile ? '100%' : '220px' }}
+              style={{ maxWidth: isMobile ? '100%' : '200px' }}
             >
               <option value="ALL">All Categories</option>
               {expenseCategories.map(c => <option key={c} value={c}>{c}</option>)}
             </select>
           </div>
 
-          {displayedTransactions.map(t => {
-            const accObj = accounts.find(a => a.id === t.account_id);
-            return (
-              <div
-                key={t.id}
-                className="transaction-item"
-                style={{
-                  display: 'flex',
-                  flexDirection: isMobile ? 'column' : 'row',
-                  justifyContent: 'space-between',
-                  alignItems: isMobile ? 'stretch' : 'center',
-                  gap: isMobile ? '10px' : '12px'
-                }}
-              >
-                <div style={{ minWidth: 0 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '6px', marginBottom: '4px' }}>
-                    <h4 style={{ margin: 0, color: '#f3f4f6', overflowWrap: 'anywhere' }}>{t.description || t.category}</h4>
-                    <span className="badge" style={{ marginLeft: 0 }}>{t.category}</span>
-                  </div>
-                  <p style={{ margin: 0 }}>{t.date} • <span style={{ color: '#38bdf8' }}>{accObj ? accObj.name : 'Wallet'}</span></p>
-                </div>
+          {displayedTransactions.length === 0 ? (
+            <div className="card" style={{ textAlign: 'center', padding: '28px 16px' }}>
+              <p style={{ margin: '0 0 12px 0', color: '#9ca3af', fontSize: '14px' }}>
+                {transactions.length === 0
+                  ? 'Abhi koi transaction record nahi hai.'
+                  : 'Is filter ya search ke mutabiq koi transaction nahi mili.'}
+              </p>
+              <button type="button" onClick={openQuickAdd} className="btn-primary" style={{ fontSize: '12px' }}>
+                + Add Transaction
+              </button>
+            </div>
+          ) : (
+            displayedTransactions.map(t => {
+              const accObj = accounts.find(a => a.id === t.account_id);
+              return (
                 <div
+                  key={t.id}
+                  className="transaction-item"
                   style={{
                     display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: isMobile ? 'space-between' : 'flex-end',
-                    flexWrap: 'wrap',
-                    gap: '8px'
+                    flexDirection: isMobile ? 'column' : 'row',
+                    justifyContent: 'space-between',
+                    alignItems: isMobile ? 'stretch' : 'center',
+                    gap: isMobile ? '10px' : '12px'
                   }}
                 >
-                  <span style={{ fontWeight: 'bold', color: t.type === 'INCOME' ? '#34d399' : '#f87171', whiteSpace: 'nowrap' }}>
-                    {t.type === 'INCOME' ? '+' : '-'} Rs. {Number(t.amount).toLocaleString()}
-                  </span>
-                  <div style={{ display: 'flex', gap: '8px' }}>
-                    <button
-                      onClick={() => {
-                        setEditingTransaction(t);
-                        setFormData({ date: t.date, type: t.type, amount: t.amount, description: t.description, category: t.category, account_id: t.account_id.toString() });
-                        setIsModalOpen(true);
-                      }}
-                      style={{ background: '#38bdf8', border: 'none', padding: '6px 10px', borderRadius: '6px', cursor: 'pointer', color: '#030712', fontWeight: 'bold', fontSize: '12px' }}
-                    >
-                      ✏️ Edit
-                    </button>
-                    <button
-                      onClick={() => {
-                        if(window.confirm('Delete transaction?')) fetch(`${API_URL}/api/transactions/${t.id}`, { method: 'DELETE' }).then(fetchData);
-                      }}
-                      style={{ background: '#f87171', border: 'none', padding: '6px 10px', borderRadius: '6px', cursor: 'pointer', color: '#030712', fontWeight: 'bold', fontSize: '12px' }}
-                    >
-                      🗑️
-                    </button>
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '6px', marginBottom: '4px' }}>
+                      <h4 style={{ margin: 0, color: '#f3f4f6', overflowWrap: 'anywhere' }}>{t.description || t.category}</h4>
+                      <span className="badge" style={{ marginLeft: 0 }}>{t.category}</span>
+                    </div>
+                    <p style={{ margin: 0 }}>{t.date} • <span style={{ color: '#38bdf8' }}>{accObj ? accObj.name : 'Wallet'}</span></p>
+                  </div>
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: isMobile ? 'space-between' : 'flex-end',
+                      flexWrap: 'wrap',
+                      gap: '8px'
+                    }}
+                  >
+                    <span style={{ fontWeight: 'bold', color: t.type === 'INCOME' ? '#34d399' : '#f87171', whiteSpace: 'nowrap' }}>
+                      {t.type === 'INCOME' ? '+' : '-'} Rs. {Number(t.amount).toLocaleString()}
+                    </span>
+                    <div style={{ display: 'flex', gap: '8px' }}>
+                      <button
+                        onClick={() => {
+                          setEditingTransaction(t);
+                          setFormData({ date: t.date, type: t.type, amount: t.amount, description: t.description, category: t.category, account_id: t.account_id.toString() });
+                          setIsModalOpen(true);
+                        }}
+                        style={{ background: '#38bdf8', border: 'none', padding: '6px 10px', borderRadius: '6px', cursor: 'pointer', color: '#030712', fontWeight: 'bold', fontSize: '12px' }}
+                      >
+                        ✏️ Edit
+                      </button>
+                      <button
+                        onClick={() => {
+                          if (onRequestDeleteTransaction) {
+                            onRequestDeleteTransaction(t);
+                          } else {
+                            fetch(`${API_URL}/api/transactions/${t.id}`, { method: 'DELETE' });
+                          }
+                        }}
+                        style={{ background: '#f87171', border: 'none', padding: '6px 10px', borderRadius: '6px', cursor: 'pointer', color: '#030712', fontWeight: 'bold', fontSize: '12px' }}
+                      >
+                        🗑️
+                      </button>
+                    </div>
                   </div>
                 </div>
-              </div>
-            );
-          })}
+              );
+            })
+          )}
         </div>
       )}
 
@@ -254,7 +336,7 @@ export default function FinanceModule({
 
       {financeTab === 'report' && (
         <div className="card" style={{ textAlign: 'left' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: isMobile ? 'stretch' : 'center', marginBottom: '20px', flexWrap: 'wrap', gap: '10px' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: isMobile ? 'stretch' : 'center', marginBottom: '16px', flexWrap: 'wrap', gap: '10px' }}>
             <div>
               <h3 style={{ margin: '0 0 4px 0', color: '#38bdf8' }}>Monthly Summary Report</h3>
               <p style={{ margin: 0, fontSize: '12px', color: '#9ca3af' }}>Select month to review category expenses and export to Excel/CSV.</p>
@@ -262,6 +344,35 @@ export default function FinanceModule({
             <div style={{ display: 'flex', flexDirection: isMobile ? 'column' : 'row', gap: '10px', alignItems: isMobile ? 'stretch' : 'center', width: isMobile ? '100%' : 'auto' }}>
               <input type="month" value={reportMonth} onChange={e => setReportMonth(e.target.value)} className="form-control" style={{ width: isMobile ? '100%' : 'auto' }} />
               <button onClick={exportToCSV} className="btn-primary" style={{ background: '#34d399', color: '#030712', fontSize: '12px', padding: '10px 14px', width: isMobile ? '100%' : 'auto' }}>📥 Download Excel (CSV)</button>
+            </div>
+          </div>
+
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: isMobile ? '1fr' : 'repeat(3, minmax(0, 1fr))',
+              gap: '10px',
+              marginBottom: '18px',
+              background: '#030712',
+              padding: '12px',
+              borderRadius: '8px',
+              border: '1px solid #1f2937'
+            }}
+          >
+            <div>
+              <span style={{ fontSize: '11px', color: '#9ca3af', display: 'block' }}>Expense ({reportMonth})</span>
+              <strong style={{ color: '#f87171', fontSize: '14px' }}>Rs. {currentMonthExpense.toLocaleString()}</strong>
+            </div>
+            <div>
+              <span style={{ fontSize: '11px', color: '#9ca3af', display: 'block' }}>Previous Month ({prevMonthStr || '-'})</span>
+              <strong style={{ color: '#9ca3af', fontSize: '14px' }}>Rs. {prevMonthExpense.toLocaleString()}</strong>
+            </div>
+            <div>
+              <span style={{ fontSize: '11px', color: '#9ca3af', display: 'block' }}>Month-over-Month Change</span>
+              <strong style={{ color: momDiff > 0 ? '#f87171' : '#34d399', fontSize: '14px' }}>
+                {momDiff >= 0 ? '+' : ''}Rs. {momDiff.toLocaleString()}
+                {momPct !== null ? ` (${momPct >= 0 ? '+' : ''}${momPct}%)` : ''}
+              </strong>
             </div>
           </div>
 
