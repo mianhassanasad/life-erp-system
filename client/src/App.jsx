@@ -706,31 +706,31 @@ function App() {
           aria-label="Mobile Navigation"
           style={{
             position: 'fixed',
-            bottom: '8px',
-            left: '8px',
-            right: '115px',
+            bottom: '58px',
+            left: '10px',
+            right: '10px',
             zIndex: 1200,
             background: '#0b0f19',
-            border: '1px solid #1f2937',
+            border: '1px solid #374151',
             borderRadius: '12px',
             display: 'grid',
             gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
-            gap: '4px',
+            gap: '6px',
             padding: '6px',
-            boxShadow: '0 8px 24px rgba(0, 0, 0, 0.5)'
+            boxShadow: '0 8px 24px rgba(0, 0, 0, 0.65)'
           }}
         >
           <button
             type="button"
             onClick={() => setActiveModule('dashboard')}
             style={{
-              background: activeModule === 'dashboard' ? 'rgba(56, 189, 248, 0.14)' : 'none',
+              background: activeModule === 'dashboard' ? 'rgba(56, 189, 248, 0.16)' : '#111827',
               border: 'none',
               borderRadius: '8px',
-              color: activeModule === 'dashboard' ? '#38bdf8' : '#9ca3af',
+              color: activeModule === 'dashboard' ? '#38bdf8' : '#d1d5db',
               fontSize: '11px',
               fontWeight: 'bold',
-              padding: '6px 2px',
+              padding: '8px 4px',
               cursor: 'pointer',
               touchAction: 'manipulation'
             }}
@@ -741,13 +741,13 @@ function App() {
             type="button"
             onClick={() => setActiveModule('finance')}
             style={{
-              background: activeModule === 'finance' ? 'rgba(52, 211, 153, 0.14)' : 'none',
+              background: activeModule === 'finance' ? 'rgba(52, 211, 153, 0.16)' : '#111827',
               border: 'none',
               borderRadius: '8px',
-              color: activeModule === 'finance' ? '#34d399' : '#9ca3af',
+              color: activeModule === 'finance' ? '#34d399' : '#d1d5db',
               fontSize: '11px',
               fontWeight: 'bold',
-              padding: '6px 2px',
+              padding: '8px 4px',
               cursor: 'pointer',
               touchAction: 'manipulation'
             }}
@@ -758,13 +758,13 @@ function App() {
             type="button"
             onClick={() => setActiveModule('business')}
             style={{
-              background: activeModule === 'business' ? 'rgba(250, 204, 21, 0.14)' : 'none',
+              background: activeModule === 'business' ? 'rgba(250, 204, 21, 0.16)' : '#111827',
               border: 'none',
               borderRadius: '8px',
-              color: activeModule === 'business' ? '#facc15' : '#9ca3af',
+              color: activeModule === 'business' ? '#facc15' : '#d1d5db',
               fontSize: '11px',
               fontWeight: 'bold',
-              padding: '6px 2px',
+              padding: '8px 4px',
               cursor: 'pointer',
               touchAction: 'manipulation'
             }}
@@ -789,7 +789,7 @@ function App() {
               color: '#030712',
               fontSize: '11px',
               fontWeight: 'bold',
-              padding: '6px 4px',
+              padding: '8px 4px',
               cursor: 'pointer',
               touchAction: 'manipulation'
             }}
