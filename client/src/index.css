@@ -358,3 +358,11 @@ body {
     padding-bottom: 84px;
   }
 }
+html, body {
+  max-width: 100%;
+  overflow-x: hidden;
+}
+
+.mobile-safe-main {
+  padding-bottom: 5.5rem;
+}
