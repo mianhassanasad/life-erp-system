@@ -25,6 +25,10 @@ body {
   box-sizing: border-box;
 }
 
+.mobile-safe-main {
+  padding-bottom: 1.5rem;
+}
+
 /* Header */
 .header {
   background: #111827;
@@ -75,11 +79,9 @@ body {
 /* Tabs */
 .tabs-bar {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
-  margin: 20px 0;
-  overflow-x: auto;
-  -webkit-overflow-scrolling: touch;
-  padding-bottom: 4px;
+  margin: 16px 0;
   max-width: 100%;
 }
 
@@ -87,13 +89,14 @@ body {
   background: #111827;
   border: 1px solid #1f2937;
   color: #9ca3af;
-  padding: 10px 16px;
+  padding: 10px 14px;
   border-radius: 12px;
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
-  white-space: nowrap;
-  flex-shrink: 0;
+  white-space: normal;
+  text-align: center;
+  flex: 1 1 auto;
   transition: all 0.2s;
 }
 
@@ -190,7 +193,7 @@ body {
   display: flex;
   justify-content: center;
   align-items: center;
-  z-index: 100;
+  z-index: 9999;
   padding: 16px;
   overflow-y: auto;
   box-sizing: border-box;
@@ -199,11 +202,11 @@ body {
 .modal-content {
   background: #111827;
   border: 1px solid #1f2937;
-  padding: 24px;
+  padding: 24px 24px 28px;
   border-radius: 24px;
   width: 100%;
   max-width: 420px;
-  max-height: 90vh;
+  max-height: 85dvh;
   overflow-y: auto;
   box-sizing: border-box;
   box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
@@ -259,10 +262,6 @@ body {
     font-size: 18px;
   }
 
-  .tabs-bar {
-    margin: 14px 0;
-  }
-
   .summary-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 10px;
@@ -280,6 +279,13 @@ body {
   .transaction-item {
     padding: 14px;
     align-items: flex-start;
+  }
+}
+
+@media (max-width: 767px) {
+  nav.fixed.bottom-0,
+  .bottom-nav {
+    display: none;
   }
 }
 
@@ -320,7 +326,7 @@ body {
   }
 
   .modal-content {
-    padding: 18px 16px;
+    padding: 18px 16px 24px;
     border-radius: 20px;
   }
 
@@ -328,62 +334,4 @@ body {
     grid-template-columns: 1fr;
     gap: 10px;
   }
-}
-.tabs-bar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin: 16px 0;
-  padding-bottom: 0;
-  overflow-x: visible;
-  max-width: 100%;
-}
-
-.tab-btn {
-  background: #111827;
-  border: 1px solid #1f2937;
-  color: #9ca3af;
-  padding: 10px 14px;
-  border-radius: 12px;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-  white-space: normal;
-  text-align: center;
-  flex: 1 1 auto;
-  transition: all 0.2s;
-}
-@media (max-width: 640px) {
-  .app-container {
-    padding-bottom: 84px;
-  }
-}
-html, body {
-  max-width: 100%;
-  overflow-x: hidden;
-}
-
-.mobile-safe-main {
-  padding-bottom: 5.5rem;
-}
-/* Force modals above bottom navigation and keep modal scrollable */
-[role="dialog"],
-.modal,
-.modal-backdrop,
-.modal-overlay {
-  z-index: 9999 !important;
-}
-
-[role="dialog"] > div,
-.modal-content,
-.modal-card {
-  max-height: 82dvh !important;
-  overflow-y: auto !important;
-  padding-bottom: 1.5rem !important;
-}
-
-/* Keep bottom nav below modals */
-nav.fixed.bottom-0,
-.bottom-nav {
-  z-index: 10 !important;
 }
