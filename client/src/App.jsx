@@ -703,22 +703,74 @@ function App() {
 
       {isMobile && (
         <nav
+          aria-label="Mobile Navigation"
           style={{
             position: 'fixed',
-            bottom: 0,
-            left: 0,
-            right: 0,
+            bottom: '8px',
+            left: '8px',
+            right: '115px',
             zIndex: 1200,
             background: '#0b0f19',
-            borderTop: '1px solid #1f2937',
+            border: '1px solid #1f2937',
+            borderRadius: '12px',
             display: 'grid',
-            gridTemplateColumns: 'repeat(4, 1fr)',
-            padding: '6px 4px'
+            gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
+            gap: '4px',
+            padding: '6px',
+            boxShadow: '0 8px 24px rgba(0, 0, 0, 0.5)'
           }}
         >
-          <button type="button" onClick={() => setActiveModule('dashboard')} style={{ background: 'none', border: 'none', color: activeModule === 'dashboard' ? '#38bdf8' : '#9ca3af', fontSize: '11px', fontWeight: 'bold', padding: '6px 2px', cursor: 'pointer' }}>🏠 Hub</button>
-          <button type="button" onClick={() => setActiveModule('finance')} style={{ background: 'none', border: 'none', color: activeModule === 'finance' ? '#34d399' : '#9ca3af', fontSize: '11px', fontWeight: 'bold', padding: '6px 2px', cursor: 'pointer' }}>💳 Finance</button>
-          <button type="button" onClick={() => setActiveModule('business')} style={{ background: 'none', border: 'none', color: activeModule === 'business' ? '#facc15' : '#9ca3af', fontSize: '11px', fontWeight: 'bold', padding: '6px 2px', cursor: 'pointer' }}>📊 Stock</button>
+          <button
+            type="button"
+            onClick={() => setActiveModule('dashboard')}
+            style={{
+              background: activeModule === 'dashboard' ? 'rgba(56, 189, 248, 0.14)' : 'none',
+              border: 'none',
+              borderRadius: '8px',
+              color: activeModule === 'dashboard' ? '#38bdf8' : '#9ca3af',
+              fontSize: '11px',
+              fontWeight: 'bold',
+              padding: '6px 2px',
+              cursor: 'pointer',
+              touchAction: 'manipulation'
+            }}
+          >
+            🏠 Hub
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveModule('finance')}
+            style={{
+              background: activeModule === 'finance' ? 'rgba(52, 211, 153, 0.14)' : 'none',
+              border: 'none',
+              borderRadius: '8px',
+              color: activeModule === 'finance' ? '#34d399' : '#9ca3af',
+              fontSize: '11px',
+              fontWeight: 'bold',
+              padding: '6px 2px',
+              cursor: 'pointer',
+              touchAction: 'manipulation'
+            }}
+          >
+            💳 Finance
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveModule('business')}
+            style={{
+              background: activeModule === 'business' ? 'rgba(250, 204, 21, 0.14)' : 'none',
+              border: 'none',
+              borderRadius: '8px',
+              color: activeModule === 'business' ? '#facc15' : '#9ca3af',
+              fontSize: '11px',
+              fontWeight: 'bold',
+              padding: '6px 2px',
+              cursor: 'pointer',
+              touchAction: 'manipulation'
+            }}
+          >
+            📊 Stock
+          </button>
           <button
             type="button"
             onClick={() => {
@@ -730,7 +782,17 @@ function App() {
                 setIsModalOpen(true);
               }
             }}
-            style={{ background: '#10b981', border: 'none', borderRadius: '8px', color: '#030712', fontSize: '11px', fontWeight: 'bold', padding: '6px 4px', cursor: 'pointer' }}
+            style={{
+              background: '#10b981',
+              border: 'none',
+              borderRadius: '8px',
+              color: '#030712',
+              fontSize: '11px',
+              fontWeight: 'bold',
+              padding: '6px 4px',
+              cursor: 'pointer',
+              touchAction: 'manipulation'
+            }}
           >
             + Add
           </button>
