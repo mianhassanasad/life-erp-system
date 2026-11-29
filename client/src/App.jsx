@@ -227,10 +227,11 @@ function App() {
   const birdStockItems = stockItems.filter(i => i.business_type === 'Bird Business');
 
   return (
-    <div className="app-container" style={{ paddingBottom: isMobile ? '76px' : '24px' }}>
+    <div className="app-container mobile-safe-main" style={{ paddingBottom: isMobile ? '32px' : '24px' }}>
       {toast && (
         <div
           role="status"
+          className="anim-modal"
           style={{
             position: 'fixed',
             top: '16px',
@@ -252,19 +253,42 @@ function App() {
         </div>
       )}
 
-      <header className="header" style={isMobile ? { flexDirection: 'column', alignItems: 'flex-start', gap: '10px' } : undefined}>
+      <header
+        className="header anim-view"
+        style={isMobile ? { flexDirection: 'column', alignItems: 'stretch', gap: '10px' } : undefined}
+      >
         <div className="header-title" onClick={() => setActiveModule('dashboard')} style={{ cursor: 'pointer' }}>
           <h1>Life ERP System</h1>
           <span>Professional Master Stock & Finance Suite</span>
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', width: isMobile ? '100%' : 'auto', justifyContent: isMobile ? 'space-between' : 'flex-end' }}>
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '8px',
+            flexWrap: 'wrap',
+            width: isMobile ? '100%' : 'auto',
+            justifyContent: isMobile ? 'space-between' : 'flex-end'
+          }}
+        >
           <span style={{ color: '#9ca3af', fontSize: '13px' }}>Welcome, Mian Hassan</span>
-          <div style={{ display: 'flex', gap: '6px' }}>
-            <button type="button" onClick={exportJSONBackup} className="btn-primary" style={{ background: '#1f2937', color: '#38bdf8', border: '1px solid #374151', fontSize: '12px', padding: '6px 10px' }}>
+          <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              onClick={exportJSONBackup}
+              className="btn-primary anim-btn"
+              style={{ background: '#1f2937', color: '#38bdf8', border: '1px solid #374151', fontSize: '12px', padding: '6px 10px' }}
+            >
               💾 Backup
             </button>
             <input ref={restoreInputRef} type="file" accept="application/json,.json" onChange={handleRestoreJSON} style={{ display: 'none' }} />
-            <button type="button" disabled={isSubmitting} onClick={() => restoreInputRef.current?.click()} className="btn-primary" style={{ background: '#1f2937', color: '#34d399', border: '1px solid #374151', fontSize: '12px', padding: '6px 10px' }}>
+            <button
+              type="button"
+              disabled={isSubmitting}
+              onClick={() => restoreInputRef.current?.click()}
+              className="btn-primary anim-btn"
+              style={{ background: '#1f2937', color: '#34d399', border: '1px solid #374151', fontSize: '12px', padding: '6px 10px' }}
+            >
               ♻️ Restore
             </button>
           </div>
@@ -272,159 +296,224 @@ function App() {
       </header>
 
       {syncError && (
-        <div style={{ background: '#450a0a', border: '1px solid #ef4444', color: '#fecaca', padding: '10px 14px', borderRadius: '8px', marginBottom: '14px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', flexWrap: 'wrap', fontSize: '13px' }}>
+        <div
+          className="anim-view"
+          style={{
+            background: '#450a0a',
+            border: '1px solid #ef4444',
+            color: '#fecaca',
+            padding: '10px 14px',
+            borderRadius: '8px',
+            marginTop: '12px',
+            marginBottom: '14px',
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: '10px',
+            flexWrap: 'wrap',
+            fontSize: '13px'
+          }}
+        >
           <span>⚠️ {syncError}</span>
-          <button type="button" onClick={fetchData} disabled={isLoadingData} className="btn-primary" style={{ background: '#ef4444', color: '#fff', fontSize: '12px', padding: '6px 12px' }}>
+          <button
+            type="button"
+            onClick={fetchData}
+            disabled={isLoadingData}
+            className="btn-primary anim-btn"
+            style={{ background: '#ef4444', color: '#fff', fontSize: '12px', padding: '6px 12px' }}
+          >
             {isLoadingData ? 'Syncing...' : 'Retry'}
           </button>
         </div>
       )}
 
       <div className="tabs-bar" style={{ marginBottom: isMobile ? '16px' : '24px' }}>
-        <button onClick={() => setActiveModule('dashboard')} className={`tab-btn ${activeModule === 'dashboard' ? 'active' : ''}`}>🏠 Main Hub</button>
-        <button onClick={() => setActiveModule('finance')} className={`tab-btn ${activeModule === 'finance' ? 'active' : ''}`}>💳 Accounts & Finance</button>
-        <button onClick={() => setActiveModule('business')} className={`tab-btn ${activeModule === 'business' ? 'active' : ''}`}>📊 Master Stock Sheet</button>
-        {isLoadingData && <span style={{ fontSize: '12px', color: '#9ca3af', alignSelf: 'center', marginLeft: 'auto' }}>Syncing...</span>}
+        <button
+          type="button"
+          onClick={() => setActiveModule('dashboard')}
+          className={`tab-btn anim-btn ${activeModule === 'dashboard' ? 'active' : ''}`}
+        >
+          🏠 Main Hub
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveModule('finance')}
+          className={`tab-btn anim-btn ${activeModule === 'finance' ? 'active' : ''}`}
+        >
+          💳 Accounts & Finance
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveModule('business')}
+          className={`tab-btn anim-btn ${activeModule === 'business' ? 'active' : ''}`}
+        >
+          📊 Master Stock Sheet
+        </button>
+        {isLoadingData && (
+          <span className="anim-loading" style={{ fontSize: '12px', color: '#9ca3af', alignSelf: 'center', marginLeft: 'auto' }}>
+            Syncing...
+          </span>
+        )}
       </div>
 
       {activeModule === 'dashboard' && (
-        <div className="summary-grid" style={{ gridTemplateColumns: isMobile ? '1fr' : 'repeat(2, minmax(0, 1fr))', gap: isMobile ? '12px' : '16px' }}>
-          <div className="card" onClick={() => setActiveModule('finance')} style={{ cursor: 'pointer', textAlign: 'left', borderLeft: '4px solid #38bdf8' }}>
+        <div
+          key="dashboard"
+          className="summary-grid anim-view"
+          style={{ gridTemplateColumns: isMobile ? '1fr' : 'repeat(2, minmax(0, 1fr))', gap: isMobile ? '12px' : '16px' }}
+        >
+          <div
+            className="card anim-card"
+            onClick={() => setActiveModule('finance')}
+            style={{ cursor: 'pointer', textAlign: 'left', borderLeft: '4px solid #38bdf8' }}
+          >
             <h3 style={{ margin: '0 0 8px 0' }}>Accounts & Wallets</h3>
-            <span style={{ color: '#38bdf8', fontWeight: 'bold', display: 'block', overflowWrap: 'anywhere' }}>Net Balance: Rs. {totalBalance.toLocaleString()} →</span>
+            <span style={{ color: '#38bdf8', fontWeight: 'bold', display: 'block', overflowWrap: 'anywhere' }}>
+              Net Balance: Rs. {totalBalance.toLocaleString()} →
+            </span>
           </div>
-          <div className="card" onClick={() => setActiveModule('business')} style={{ cursor: 'pointer', textAlign: 'left', borderLeft: '4px solid #34d399' }}>
+          <div
+            className="card anim-card"
+            onClick={() => setActiveModule('business')}
+            style={{ cursor: 'pointer', textAlign: 'left', borderLeft: '4px solid #34d399' }}
+          >
             <h3 style={{ margin: '0 0 8px 0' }}>Master Stock Sheet</h3>
-            <span style={{ color: '#34d399', fontWeight: 'bold', display: 'block', overflowWrap: 'anywhere' }}>Total Items: {stockItems.length} →</span>
+            <span style={{ color: '#34d399', fontWeight: 'bold', display: 'block', overflowWrap: 'anywhere' }}>
+              Total Items: {stockItems.length} →
+            </span>
           </div>
         </div>
       )}
 
       {activeModule === 'finance' && (
-        <FinanceModule
-          financeTab={financeTab} setFinanceTab={setFinanceTab}
-          totalIncome={totalIncome} totalExpense={totalExpense} totalBalance={totalBalance}
-          setIsBudgetModalOpen={openBudgetModal} setIsTransferModalOpen={setIsTransferModalOpen}
-          setIsModalOpen={setIsModalOpen} setEditingTransaction={setEditingTransaction} setFormData={setFormData}
-          accounts={accounts} transactions={transactions} expenseCategories={expenseCategories}
-          filterCategory={filterCategory} setFilterCategory={setFilterCategory} budgets={budgets}
-          reportMonth={reportMonth} setReportMonth={setReportMonth}
-          exportToCSV={() => {
-            const monthTransactions = transactions.filter(t => t.date.startsWith(reportMonth));
-            let csvContent = 'data:text/csv;charset=utf-8,Date,Type,Category,Amount,Account,Description\n';
-            monthTransactions.forEach(t => {
-              const accObj = accounts.find(a => a.id === t.account_id);
-              csvContent += `"${t.date}","${t.type}","${t.category}",${t.amount},"${accObj ? accObj.name : 'Wallet'}","${t.description || ''}"\n`;
-            });
-            const link = document.createElement('a');
-            link.setAttribute('href', encodeURI(csvContent));
-            link.setAttribute('download', `Monthly_Expense_Report_${reportMonth}.csv`);
-            document.body.appendChild(link);
-            link.click();
-            document.body.removeChild(link);
-            showToast(`CSV report (${reportMonth}) export ho gayi.`);
-          }}
-          setSelectedAccount={setSelectedAccount} setIsAccountModalOpen={setIsAccountModalOpen}
-          udhaarRecords={udhaarRecords} fetchData={fetchData} showToast={showToast}
-          onRequestDeleteTransaction={(t) => {
-            requestConfirm({
-              title: 'Delete Transaction',
-              message: `"${t.description || t.category}" (Rs. ${Number(t.amount).toLocaleString()}) delete karna chahtay hain?`,
-              confirmLabel: 'Delete',
-              onConfirm: async () => {
-                setIsSubmitting(true);
-                try {
-                  const res = await fetch(`${API_URL}/api/transactions/${t.id}`, { method: 'DELETE' });
-                  if (!res.ok) throw new Error('Transaction delete nahi ho saki.');
-                  showToast('Transaction delete ho gayi.');
-                  await fetchData();
-                } catch (err) {
-                  showToast(err.message || 'Delete mein error aaya.', 'error');
-                } finally {
-                  setIsSubmitting(false);
-                  closeConfirm();
+        <div key="finance" className="anim-view">
+          <FinanceModule
+            financeTab={financeTab} setFinanceTab={setFinanceTab}
+            totalIncome={totalIncome} totalExpense={totalExpense} totalBalance={totalBalance}
+            setIsBudgetModalOpen={openBudgetModal} setIsTransferModalOpen={setIsTransferModalOpen}
+            setIsModalOpen={setIsModalOpen} setEditingTransaction={setEditingTransaction} setFormData={setFormData}
+            accounts={accounts} transactions={transactions} expenseCategories={expenseCategories}
+            filterCategory={filterCategory} setFilterCategory={setFilterCategory} budgets={budgets}
+            reportMonth={reportMonth} setReportMonth={setReportMonth}
+            exportToCSV={() => {
+              const monthTransactions = transactions.filter(t => t.date.startsWith(reportMonth));
+              let csvContent = 'data:text/csv;charset=utf-8,Date,Type,Category,Amount,Account,Description\n';
+              monthTransactions.forEach(t => {
+                const accObj = accounts.find(a => a.id === t.account_id);
+                csvContent += `"${t.date}","${t.type}","${t.category}",${t.amount},"${accObj ? accObj.name : 'Wallet'}","${t.description || ''}"\n`;
+              });
+              const link = document.createElement('a');
+              link.setAttribute('href', encodeURI(csvContent));
+              link.setAttribute('download', `Monthly_Expense_Report_${reportMonth}.csv`);
+              document.body.appendChild(link);
+              link.click();
+              document.body.removeChild(link);
+              showToast(`CSV report (${reportMonth}) export ho gayi.`);
+            }}
+            setSelectedAccount={setSelectedAccount} setIsAccountModalOpen={setIsAccountModalOpen}
+            udhaarRecords={udhaarRecords} fetchData={fetchData} showToast={showToast}
+            onRequestDeleteTransaction={(t) => {
+              requestConfirm({
+                title: 'Delete Transaction',
+                message: `"${t.description || t.category}" (Rs. ${Number(t.amount).toLocaleString()}) delete karna chahtay hain?`,
+                confirmLabel: 'Delete',
+                onConfirm: async () => {
+                  setIsSubmitting(true);
+                  try {
+                    const res = await fetch(`${API_URL}/api/transactions/${t.id}`, { method: 'DELETE' });
+                    if (!res.ok) throw new Error('Transaction delete nahi ho saki.');
+                    showToast('Transaction delete ho gayi.');
+                    await fetchData();
+                  } catch (err) {
+                    showToast(err.message || 'Delete mein error aaya.', 'error');
+                  } finally {
+                    setIsSubmitting(false);
+                    closeConfirm();
+                  }
                 }
-              }
-            });
-          }}
-        />
+              });
+            }}
+          />
+        </div>
       )}
 
       {activeModule === 'business' && (
-        <StockModule
-          businessTab={businessTab} setBusinessTab={setBusinessTab}
-          storeCategories={storeCategories} storeSubCategory={storeSubCategory} setStoreSubCategory={setStoreSubCategory}
-          birdSubTab={birdSubTab} setBirdSubTab={setBirdSubTab} bizSubView={bizSubView} setBizSubView={setBizSubView}
-          setIsSharedModalOpen={setIsSharedModalOpen} setIsEntryModalOpen={setIsEntryModalOpen}
-          setEditingEntry={setEditingEntry} setEntryForm={setEntryForm} accounts={accounts} currentSubCat={currentSubCat}
-          filteredItems={filteredItems} filteredEntries={filteredEntries} birdPairs={birdPairs} birdClutches={birdClutches}
-          birdStockItems={birdStockItems} setIsPairModalOpen={setIsPairModalOpen} setSelectedPairForClutch={setSelectedPairForClutch}
-          setIsClutchModalOpen={setIsClutchModalOpen} setViewingItem={setViewingItem} setIsViewModalOpen={setIsViewModalOpen}
-          fetchData={fetchData} showToast={showToast}
-          handleDeleteEntry={(id) => {
-            requestConfirm({
-              title: 'Delete Stock Entry',
-              message: 'Kya aap waqai is stock entry ko delete karna chahtay hain?',
-              confirmLabel: 'Delete',
-              onConfirm: async () => {
-                setIsSubmitting(true);
-                try {
-                  const res = await fetch(`${API_URL}/api/erp/entries/${id}`, { method: 'DELETE' });
-                  if (!res.ok) throw new Error('Entry delete nahi ho saki.');
-                  showToast('Entry delete ho gayi.');
-                  await fetchData();
-                } catch (err) {
-                  showToast(err.message || 'Delete mein error aaya.', 'error');
-                } finally {
-                  setIsSubmitting(false);
-                  closeConfirm();
+        <div key="business" className="anim-view">
+          <StockModule
+            businessTab={businessTab} setBusinessTab={setBusinessTab}
+            storeCategories={storeCategories} storeSubCategory={storeSubCategory} setStoreSubCategory={setStoreSubCategory}
+            birdSubTab={birdSubTab} setBirdSubTab={setBirdSubTab} bizSubView={bizSubView} setBizSubView={setBizSubView}
+            setIsSharedModalOpen={setIsSharedModalOpen} setIsEntryModalOpen={setIsEntryModalOpen}
+            setEditingEntry={setEditingEntry} setEntryForm={setEntryForm} accounts={accounts} currentSubCat={currentSubCat}
+            filteredItems={filteredItems} filteredEntries={filteredEntries} birdPairs={birdPairs} birdClutches={birdClutches}
+            birdStockItems={birdStockItems} setIsPairModalOpen={setIsPairModalOpen} setSelectedPairForClutch={setSelectedPairForClutch}
+            setIsClutchModalOpen={setIsClutchModalOpen} setViewingItem={setViewingItem} setIsViewModalOpen={setIsViewModalOpen}
+            fetchData={fetchData} showToast={showToast}
+            handleDeleteEntry={(id) => {
+              requestConfirm({
+                title: 'Delete Stock Entry',
+                message: 'Kya aap waqai is stock entry ko delete karna chahtay hain?',
+                confirmLabel: 'Delete',
+                onConfirm: async () => {
+                  setIsSubmitting(true);
+                  try {
+                    const res = await fetch(`${API_URL}/api/erp/entries/${id}`, { method: 'DELETE' });
+                    if (!res.ok) throw new Error('Entry delete nahi ho saki.');
+                    showToast('Entry delete ho gayi.');
+                    await fetchData();
+                  } catch (err) {
+                    showToast(err.message || 'Delete mein error aaya.', 'error');
+                  } finally {
+                    setIsSubmitting(false);
+                    closeConfirm();
+                  }
                 }
-              }
-            });
-          }}
-          onRequestDeletePair={(pair) => {
-            requestConfirm({
-              title: 'Delete Breeding Pair',
-              message: `Cage #${pair.cage_no} (${pair.male_code} × ${pair.female_code}) pair delete karna chahtay hain?`,
-              confirmLabel: 'Delete',
-              onConfirm: async () => {
-                setIsSubmitting(true);
-                try {
-                  const res = await fetch(`${API_URL}/api/bird-breeding/pairs/${pair.id}`, { method: 'DELETE' });
-                  if (!res.ok) throw new Error('Pair delete nahi ho saka.');
-                  showToast('Breeding pair delete ho gaya.');
-                  await fetchData();
-                } catch (err) {
-                  showToast(err.message || 'Delete mein error aaya.', 'error');
-                } finally {
-                  setIsSubmitting(false);
-                  closeConfirm();
+              });
+            }}
+            onRequestDeletePair={(pair) => {
+              requestConfirm({
+                title: 'Delete Breeding Pair',
+                message: `Cage #${pair.cage_no} (${pair.male_code} × ${pair.female_code}) pair delete karna chahtay hain?`,
+                confirmLabel: 'Delete',
+                onConfirm: async () => {
+                  setIsSubmitting(true);
+                  try {
+                    const res = await fetch(`${API_URL}/api/bird-breeding/pairs/${pair.id}`, { method: 'DELETE' });
+                    if (!res.ok) throw new Error('Pair delete nahi ho saka.');
+                    showToast('Breeding pair delete ho gaya.');
+                    await fetchData();
+                  } catch (err) {
+                    showToast(err.message || 'Delete mein error aaya.', 'error');
+                  } finally {
+                    setIsSubmitting(false);
+                    closeConfirm();
+                  }
                 }
-              }
-            });
-          }}
-          onRequestDeleteClutch={(clutch) => {
-            requestConfirm({
-              title: 'Delete Clutch Record',
-              message: `${clutch.lay_date} ki clutch entry delete karna chahtay hain?`,
-              confirmLabel: 'Delete',
-              onConfirm: async () => {
-                setIsSubmitting(true);
-                try {
-                  const res = await fetch(`${API_URL}/api/bird-breeding/clutches/${clutch.id}`, { method: 'DELETE' });
-                  if (!res.ok) throw new Error('Clutch delete nahi ho saki.');
-                  showToast('Clutch record delete ho gaya.');
-                  await fetchData();
-                } catch (err) {
-                  showToast(err.message || 'Delete mein error aaya.', 'error');
-                } finally {
-                  setIsSubmitting(false);
-                  closeConfirm();
+              });
+            }}
+            onRequestDeleteClutch={(clutch) => {
+              requestConfirm({
+                title: 'Delete Clutch Record',
+                message: `${clutch.lay_date} ki clutch entry delete karna chahtay hain?`,
+                confirmLabel: 'Delete',
+                onConfirm: async () => {
+                  setIsSubmitting(true);
+                  try {
+                    const res = await fetch(`${API_URL}/api/bird-breeding/clutches/${clutch.id}`, { method: 'DELETE' });
+                    if (!res.ok) throw new Error('Clutch delete nahi ho saki.');
+                    showToast('Clutch record delete ho gaya.');
+                    await fetchData();
+                  } catch (err) {
+                    showToast(err.message || 'Delete mein error aaya.', 'error');
+                  } finally {
+                    setIsSubmitting(false);
+                    closeConfirm();
+                  }
                 }
-              }
-            });
-          }}
-        />
+              });
+            }}
+          />
+        </div>
       )}
 
       {/* MODALS */}
@@ -596,7 +685,7 @@ function App() {
 
       {isViewModalOpen && viewingItem && (
         <div className="modal-overlay" style={{ zIndex: 1400 }}>
-          <div className="modal-content" style={{ maxWidth: '440px', textAlign: 'left' }}>
+          <div className="modal-content anim-modal" style={{ maxWidth: '440px', textAlign: 'left' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px', borderBottom: '1px solid #1f2937', paddingBottom: '10px' }}>
               <h3 style={{ margin: 0, color: '#38bdf8', fontSize: '16px' }}>Item Summary — {viewingItem.code}</h3>
               <button type="button" onClick={() => { setIsViewModalOpen(false); setViewingItem(null); }} style={{ background: 'none', border: 'none', color: '#9ca3af', cursor: 'pointer', fontSize: '18px' }}>✕</button>
@@ -610,14 +699,14 @@ function App() {
               <div><strong style={{ color: '#9ca3af' }}>Total Cost:</strong> Rs. {Number(viewingItem.purchase_amount || 0).toLocaleString()}</div>
               <div><strong style={{ color: '#9ca3af' }}>Net Profit:</strong> <span style={{ color: (Number(viewingItem.net_profit) || 0) >= 0 ? '#34d399' : '#f87171', fontWeight: 'bold' }}>Rs. {Math.round(Number(viewingItem.net_profit) || 0).toLocaleString()}</span></div>
             </div>
-            <button type="button" onClick={() => { setIsViewModalOpen(false); setViewingItem(null); }} className="btn-primary" style={{ width: '100%', marginTop: '16px', background: '#374151' }}>Close</button>
+            <button type="button" onClick={() => { setIsViewModalOpen(false); setViewingItem(null); }} className="btn-primary anim-btn" style={{ width: '100%', marginTop: '16px', background: '#374151' }}>Close</button>
           </div>
         </div>
       )}
 
       {isTransferModalOpen && (
         <div className="modal-overlay">
-          <div className="modal-content">
+          <div className="modal-content anim-modal">
             <h3 style={{ marginTop: 0 }}>Transfer</h3>
             <form onSubmit={async e => {
               e.preventDefault();
@@ -644,21 +733,44 @@ function App() {
               }
             }}>
               <div className="grid-2">
-                <div className="form-group"><label>From</label>
-                  <select value={transferForm.from_account_id} onChange={e => setTransferForm({ ...transferForm, from_account_id: e.target.value })} className="form-control">
+                <div className="form-group">
+                  <label>From</label>
+                  <select
+                    value={transferForm.from_account_id}
+                    onChange={e => setTransferForm({ ...transferForm, from_account_id: e.target.value })}
+                    className="form-control"
+                  >
                     {accounts.map(acc => <option key={acc.id} value={acc.id}>{acc.name}</option>)}
                   </select>
                 </div>
-                <div className="form-group"><label>To</label>
-                  <select value={transferForm.to_account_id} onChange={e => setTransferForm({ ...transferForm, to_account_id: e.target.value })} className="form-control">
+                <div className="form-group">
+                  <label>To</label>
+                  <select
+                    value={transferForm.to_account_id}
+                    onChange={e => setTransferForm({ ...transferForm, to_account_id: e.target.value })}
+                    className="form-control"
+                  >
                     {accounts.map(acc => <option key={acc.id} value={acc.id}>{acc.name}</option>)}
                   </select>
                 </div>
               </div>
-              <div className="form-group"><label>Amount</label><input type="number" required value={transferForm.amount} onChange={e => setTransferForm({ ...transferForm, amount: e.target.value })} className="form-control" /></div>
+              <div className="form-group">
+                <label>Amount</label>
+                <input
+                  type="number"
+                  required
+                  value={transferForm.amount}
+                  onChange={e => setTransferForm({ ...transferForm, amount: e.target.value })}
+                  className="form-control"
+                />
+              </div>
               <div style={{ display: 'flex', flexDirection: isMobile ? 'column' : 'row', gap: '10px', marginTop: '16px' }}>
-                <button type="button" onClick={() => setIsTransferModalOpen(false)} className="btn-primary" style={{ background: '#374151', flex: 1 }}>Cancel</button>
-                <button type="submit" disabled={isSubmitting} className="btn-primary" style={{ flex: 1, background: '#38bdf8' }}>{isSubmitting ? 'Saving...' : 'Transfer'}</button>
+                <button type="button" onClick={() => setIsTransferModalOpen(false)} className="btn-primary anim-btn" style={{ background: '#374151', flex: 1 }}>
+                  Cancel
+                </button>
+                <button type="submit" disabled={isSubmitting} className="btn-primary anim-btn" style={{ flex: 1, background: '#38bdf8' }}>
+                  {isSubmitting ? 'Saving...' : 'Transfer'}
+                </button>
               </div>
             </form>
           </div>
@@ -667,11 +779,20 @@ function App() {
 
       {isAccountModalOpen && selectedAccount && (
         <div className="modal-overlay">
-          <div className="modal-content" style={{ maxWidth: '600px' }}>
+          <div className="modal-content anim-modal" style={{ maxWidth: '600px' }}>
             <h3 style={{ marginTop: 0, color: '#38bdf8' }}>{selectedAccount.name} - Ledger</h3>
             <div style={{ maxHeight: '300px', overflowY: 'auto' }}>
               {transactions.filter(t => t.account_id === selectedAccount.id).map(t => (
-                <div key={t.id} className="transaction-item" style={{ marginBottom: '6px', flexDirection: isMobile ? 'column' : 'row', alignItems: isMobile ? 'flex-start' : 'center', gap: isMobile ? '6px' : '12px' }}>
+                <div
+                  key={t.id}
+                  className="transaction-item"
+                  style={{
+                    marginBottom: '6px',
+                    flexDirection: isMobile ? 'column' : 'row',
+                    alignItems: isMobile ? 'flex-start' : 'center',
+                    gap: isMobile ? '6px' : '12px'
+                  }}
+                >
                   <div style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
                     <strong>{t.description || t.category}</strong> <span style={{ fontSize: '11px', color: '#9ca3af' }}>({t.date})</span>
                   </div>
@@ -681,122 +802,34 @@ function App() {
                 </div>
               ))}
             </div>
-            <button onClick={() => setIsAccountModalOpen(false)} className="btn-primary" style={{ width: '100%', marginTop: '12px', background: '#374151' }}>Close</button>
+            <button type="button" onClick={() => setIsAccountModalOpen(false)} className="btn-primary anim-btn" style={{ width: '100%', marginTop: '12px', background: '#374151' }}>
+              Close
+            </button>
           </div>
         </div>
       )}
 
       {confirmState.isOpen && (
         <div className="modal-overlay" style={{ zIndex: 1500 }}>
-          <div className="modal-content" style={{ maxWidth: '400px' }}>
+          <div className="modal-content anim-modal" style={{ maxWidth: '400px' }}>
             <h3 style={{ marginTop: 0, color: '#f87171' }}>{confirmState.title}</h3>
             <p style={{ color: '#d1d5db', fontSize: '14px', lineHeight: 1.5 }}>{confirmState.message}</p>
             <div style={{ display: 'flex', flexDirection: isMobile ? 'column' : 'row', gap: '10px', marginTop: '18px' }}>
-              <button type="button" onClick={closeConfirm} disabled={isSubmitting} className="btn-primary" style={{ background: '#374151', flex: 1 }}>Cancel</button>
-              <button type="button" onClick={() => confirmState.onConfirm && confirmState.onConfirm()} disabled={isSubmitting} className="btn-primary" style={{ background: '#ef4444', color: '#fff', flex: 1 }}>
+              <button type="button" onClick={closeConfirm} disabled={isSubmitting} className="btn-primary anim-btn" style={{ background: '#374151', flex: 1 }}>
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => confirmState.onConfirm && confirmState.onConfirm()}
+                disabled={isSubmitting}
+                className="btn-primary anim-btn"
+                style={{ background: '#ef4444', color: '#fff', flex: 1 }}
+              >
                 {isSubmitting ? 'Processing...' : confirmState.confirmLabel}
               </button>
             </div>
           </div>
         </div>
-      )}
-
-      {isMobile && (
-        <nav
-          aria-label="Mobile Navigation"
-          style={{
-            position: 'fixed',
-            bottom: '58px',
-            left: '10px',
-            right: '10px',
-            zIndex: 1200,
-            background: '#0b0f19',
-            border: '1px solid #374151',
-            borderRadius: '12px',
-            display: 'grid',
-            gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
-            gap: '6px',
-            padding: '6px',
-            boxShadow: '0 8px 24px rgba(0, 0, 0, 0.65)'
-          }}
-        >
-          <button
-            type="button"
-            onClick={() => setActiveModule('dashboard')}
-            style={{
-              background: activeModule === 'dashboard' ? 'rgba(56, 189, 248, 0.16)' : '#111827',
-              border: 'none',
-              borderRadius: '8px',
-              color: activeModule === 'dashboard' ? '#38bdf8' : '#d1d5db',
-              fontSize: '11px',
-              fontWeight: 'bold',
-              padding: '8px 4px',
-              cursor: 'pointer',
-              touchAction: 'manipulation'
-            }}
-          >
-            🏠 Hub
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveModule('finance')}
-            style={{
-              background: activeModule === 'finance' ? 'rgba(52, 211, 153, 0.16)' : '#111827',
-              border: 'none',
-              borderRadius: '8px',
-              color: activeModule === 'finance' ? '#34d399' : '#d1d5db',
-              fontSize: '11px',
-              fontWeight: 'bold',
-              padding: '8px 4px',
-              cursor: 'pointer',
-              touchAction: 'manipulation'
-            }}
-          >
-            💳 Finance
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveModule('business')}
-            style={{
-              background: activeModule === 'business' ? 'rgba(250, 204, 21, 0.16)' : '#111827',
-              border: 'none',
-              borderRadius: '8px',
-              color: activeModule === 'business' ? '#facc15' : '#d1d5db',
-              fontSize: '11px',
-              fontWeight: 'bold',
-              padding: '8px 4px',
-              cursor: 'pointer',
-              touchAction: 'manipulation'
-            }}
-          >
-            📊 Stock
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              if (activeModule === 'business') {
-                setEditingEntry(null);
-                setIsEntryModalOpen(true);
-              } else {
-                setEditingTransaction(null);
-                setIsModalOpen(true);
-              }
-            }}
-            style={{
-              background: '#10b981',
-              border: 'none',
-              borderRadius: '8px',
-              color: '#030712',
-              fontSize: '11px',
-              fontWeight: 'bold',
-              padding: '8px 4px',
-              cursor: 'pointer',
-              touchAction: 'manipulation'
-            }}
-          >
-            + Add
-          </button>
-        </nav>
       )}
     </div>
   );
