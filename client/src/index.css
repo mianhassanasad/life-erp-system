@@ -366,3 +366,24 @@ html, body {
 .mobile-safe-main {
   padding-bottom: 5.5rem;
 }
+/* Force modals above bottom navigation and keep modal scrollable */
+[role="dialog"],
+.modal,
+.modal-backdrop,
+.modal-overlay {
+  z-index: 9999 !important;
+}
+
+[role="dialog"] > div,
+.modal-content,
+.modal-card {
+  max-height: 82dvh !important;
+  overflow-y: auto !important;
+  padding-bottom: 1.5rem !important;
+}
+
+/* Keep bottom nav below modals */
+nav.fixed.bottom-0,
+.bottom-nav {
+  z-index: 10 !important;
+}
