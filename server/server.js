@@ -7,8 +7,8 @@ const bodyParser = require('body-parser');
 const app = express();
 
 app.use(cors());
-app.use(express.json());
-app.use(bodyParser.json());
+app.use(express.json({ limit: '10mb' }));
+app.use(bodyParser.json({ limit: '10mb' }));
 
 const connectionString = process.env.DATABASE_URL;
 if (!connectionString) {
@@ -42,7 +42,6 @@ async function ensureDatabase() {
             );
         `);
 
-        // Upgrade existing table if 'month' column or old unique constraint on 'category' exists
         await client.query(`
             ALTER TABLE category_budgets
             ADD COLUMN IF NOT EXISTS month TEXT DEFAULT '';
@@ -128,6 +127,35 @@ async function ensureDatabase() {
         await client.query(`
             ALTER TABLE stock_entries
             ADD COLUMN IF NOT EXISTS transaction_id INTEGER;
+        `);
+
+        await client.query(`
+            CREATE TABLE IF NOT EXISTS udhaar_records (
+                id SERIAL PRIMARY KEY,
+                udhaar_type TEXT NOT NULL,
+                person_name TEXT NOT NULL,
+                phone TEXT DEFAULT '',
+                date TEXT NOT NULL,
+                due_date TEXT DEFAULT '',
+                total_amount DOUBLE PRECISION NOT NULL,
+                paid_amount DOUBLE PRECISION DEFAULT 0,
+                account_id INTEGER REFERENCES accounts(id),
+                notes TEXT DEFAULT '',
+                status TEXT DEFAULT 'PENDING',
+                transaction_id INTEGER
+            );
+        `);
+
+        await client.query(`
+            CREATE TABLE IF NOT EXISTS udhaar_payments (
+                id SERIAL PRIMARY KEY,
+                udhaar_id INTEGER REFERENCES udhaar_records(id) ON DELETE CASCADE,
+                date TEXT NOT NULL,
+                amount DOUBLE PRECISION NOT NULL,
+                account_id INTEGER REFERENCES accounts(id),
+                notes TEXT DEFAULT '',
+                transaction_id INTEGER
+            );
         `);
 
         const existingAccounts = await client.query('SELECT COUNT(*)::int AS count FROM accounts');
@@ -334,6 +362,162 @@ app.post('/api/transfer', async (req, res) => {
     }
 });
 
+// --- UDHAAR (LOANS & CREDIT LEDGER) ROUTES ---
+app.get('/api/udhaar', async (req, res) => {
+    try {
+        const recordsRes = await pool.query('SELECT * FROM udhaar_records ORDER BY date DESC, id DESC');
+        const paymentsRes = await pool.query('SELECT * FROM udhaar_payments ORDER BY date DESC, id DESC');
+        res.json({ records: recordsRes.rows, payments: paymentsRes.rows });
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
+});
+
+app.post('/api/udhaar', async (req, res) => {
+    const client = await pool.connect();
+    try {
+        const { udhaar_type, person_name, phone, date, due_date, total_amount, account_id, notes, affect_account } = req.body;
+        const amt = Number(total_amount) || 0;
+        const accId = Number(account_id) || 1;
+        const dt = date || new Date().toISOString().split('T')[0];
+        const type = udhaar_type === 'TAKEN' ? 'TAKEN' : 'GIVEN';
+        const shouldAffectAccount = affect_account !== false;
+
+        await client.query('BEGIN');
+
+        let txId = null;
+        if (shouldAffectAccount && amt > 0) {
+            const txType = type === 'TAKEN' ? 'INCOME' : 'EXPENSE';
+            const desc = type === 'TAKEN'
+                ? `Udhaar Liya (${person_name})${notes ? ': ' + notes : ''}`
+                : `Udhaar Diya (${person_name})${notes ? ': ' + notes : ''}`;
+
+            const txRes = await client.query(
+                `INSERT INTO transactions (date, type, amount, description, category, account_id)
+                 VALUES ($1, $2, $3, $4, 'Udhaar', $5) RETURNING id`,
+                [dt, txType, amt, desc, accId]
+            );
+            txId = txRes.rows[0].id;
+            const balChange = txType === 'INCOME' ? amt : -amt;
+            await client.query('UPDATE accounts SET balance = balance + $1 WHERE id = $2', [balChange, accId]);
+        }
+
+        const insRes = await client.query(
+            `INSERT INTO udhaar_records (udhaar_type, person_name, phone, date, due_date, total_amount, paid_amount, account_id, notes, status, transaction_id)
+             VALUES ($1, $2, $3, $4, $5, $6, 0, $7, $8, 'PENDING', $9) RETURNING id`,
+            [type, person_name, phone || '', dt, due_date || '', amt, accId, notes || '', txId]
+        );
+
+        await client.query('COMMIT');
+        res.json({ message: 'Udhaar recorded!', id: insRes.rows[0].id });
+    } catch (err) {
+        await client.query('ROLLBACK');
+        res.status(500).json({ error: err.message });
+    } finally {
+        client.release();
+    }
+});
+
+app.post('/api/udhaar/:id/payment', async (req, res) => {
+    const client = await pool.connect();
+    try {
+        const { id } = req.params;
+        const { date, amount, account_id, notes } = req.body;
+        const payAmt = Number(amount) || 0;
+        const accId = Number(account_id) || 1;
+        const dt = date || new Date().toISOString().split('T')[0];
+
+        await client.query('BEGIN');
+        const recRes = await client.query('SELECT * FROM udhaar_records WHERE id = $1', [id]);
+        if (recRes.rowCount === 0) {
+            await client.query('ROLLBACK');
+            return res.status(404).json({ error: 'Udhaar record not found' });
+        }
+
+        const rec = recRes.rows[0];
+        const newPaid = Number(rec.paid_amount) + payAmt;
+        const newStatus = newPaid >= Number(rec.total_amount) ? 'SETTLED' : 'PARTIAL';
+
+        const txType = rec.udhaar_type === 'TAKEN' ? 'EXPENSE' : 'INCOME';
+        const desc = rec.udhaar_type === 'TAKEN'
+            ? `Udhaar Wapsi Paid (${rec.person_name})${notes ? ': ' + notes : ''}`
+            : `Udhaar Wapsi Received (${rec.person_name})${notes ? ': ' + notes : ''}`;
+
+        const txRes = await client.query(
+            `INSERT INTO transactions (date, type, amount, description, category, account_id)
+             VALUES ($1, $2, $3, $4, 'Udhaar', $5) RETURNING id`,
+            [dt, txType, payAmt, desc, accId]
+        );
+        const balChange = txType === 'INCOME' ? payAmt : -payAmt;
+        await client.query('UPDATE accounts SET balance = balance + $1 WHERE id = $2', [balChange, accId]);
+
+        await client.query(
+            `INSERT INTO udhaar_payments (udhaar_id, date, amount, account_id, notes, transaction_id)
+             VALUES ($1, $2, $3, $4, $5, $6)`,
+            [id, dt, payAmt, accId, notes || '', txRes.rows[0].id]
+        );
+
+        await client.query(
+            `UPDATE udhaar_records SET paid_amount = $1, status = $2 WHERE id = $3`,
+            [newPaid, newStatus, id]
+        );
+
+        await client.query('COMMIT');
+        res.json({ message: 'Payment recorded!' });
+    } catch (err) {
+        await client.query('ROLLBACK');
+        res.status(500).json({ error: err.message });
+    } finally {
+        client.release();
+    }
+});
+
+app.delete('/api/udhaar/:id', async (req, res) => {
+    const client = await pool.connect();
+    try {
+        const { id } = req.params;
+        await client.query('BEGIN');
+        const recRes = await client.query('SELECT * FROM udhaar_records WHERE id = $1', [id]);
+        if (recRes.rowCount === 0) {
+            await client.query('ROLLBACK');
+            return res.status(404).json({ error: 'Not found' });
+        }
+        const rec = recRes.rows[0];
+
+        const paysRes = await client.query('SELECT * FROM udhaar_payments WHERE udhaar_id = $1', [id]);
+        for (const p of paysRes.rows) {
+            if (p.transaction_id) {
+                const txR = await client.query('SELECT * FROM transactions WHERE id = $1', [p.transaction_id]);
+                if (txR.rowCount > 0) {
+                    const tx = txR.rows[0];
+                    const rev = tx.type === 'INCOME' ? -Number(tx.amount) : Number(tx.amount);
+                    await client.query('UPDATE accounts SET balance = balance + $1 WHERE id = $2', [rev, tx.account_id]);
+                    await client.query('DELETE FROM transactions WHERE id = $1', [tx.id]);
+                }
+            }
+        }
+
+        if (rec.transaction_id) {
+            const mainTxR = await client.query('SELECT * FROM transactions WHERE id = $1', [rec.transaction_id]);
+            if (mainTxR.rowCount > 0) {
+                const tx = mainTxR.rows[0];
+                const rev = tx.type === 'INCOME' ? -Number(tx.amount) : Number(tx.amount);
+                await client.query('UPDATE accounts SET balance = balance + $1 WHERE id = $2', [rev, tx.account_id]);
+                await client.query('DELETE FROM transactions WHERE id = $1', [tx.id]);
+            }
+        }
+
+        await client.query('DELETE FROM udhaar_records WHERE id = $1', [id]);
+        await client.query('COMMIT');
+        res.json({ message: 'Udhaar deleted!' });
+    } catch (err) {
+        await client.query('ROLLBACK');
+        res.status(500).json({ error: err.message });
+    } finally {
+        client.release();
+    }
+});
+
 // --- BIRD BREEDING & CLUTCH ROUTES ---
 app.get('/api/bird-breeding', async (req, res) => {
     try {
@@ -532,6 +716,147 @@ app.post('/api/erp/entries', async (req, res) => {
 
         await client.query('COMMIT');
         res.json({ message: 'Entry added!' });
+    } catch (err) {
+        await client.query('ROLLBACK');
+        res.status(500).json({ error: err.message });
+    } finally {
+        client.release();
+    }
+});
+
+// --- BULK CSV / EXCEL IMPORT ---
+app.post('/api/erp/entries/bulk', async (req, res) => {
+    const client = await pool.connect();
+    try {
+        const { rows, default_date, account_id, affect_account } = req.body;
+        if (!Array.isArray(rows) || rows.length === 0) {
+            return res.status(400).json({ error: 'No rows provided for import.' });
+        }
+
+        const fallbackDate = default_date || new Date().toISOString().split('T')[0];
+        const accId = Number(account_id) || 1;
+        const shouldAffectAccount = affect_account === true;
+        let importedCount = 0;
+
+        await client.query('BEGIN');
+
+        for (const r of rows) {
+            const rawCode = String(r.code || r.Code || '').trim();
+            if (!rawCode) continue;
+
+            const rawCat = String(r.category || r.Category || 'Perfume').trim();
+            const isBirds = rawCat.toLowerCase().includes('bird');
+            const isBakri = rawCat.toLowerCase().includes('bakri') || rawCat.toLowerCase().includes('goat');
+            const biz = isBirds ? 'Birds' : isBakri ? 'Bakri' : 'Store';
+            const sub = biz === 'Store' ? (rawCat || 'Perfume') : biz;
+
+            const rawType = String(r.type || r.entry_type || 'PURCHASE').trim().toUpperCase();
+            const entryType = rawType.includes('SALE') ? 'SALE' : rawType.includes('DEATH') ? 'DEATH' : 'PURCHASE';
+
+            const numQty = Number(r.quantity || r.qty || 1) || 1;
+            const numAmt = Number(r.amount || r.Amount || 0) || 0;
+            const dt = String(r.date || r.Date || '').trim() || fallbackDate;
+            const notes = String(r.details || r.Details || r.notes || '').trim();
+
+            let txId = null;
+            const txMeta = buildStockTransactionMeta(entryType, sub, biz, rawCode, numQty);
+            if (shouldAffectAccount && txMeta && numAmt > 0) {
+                const txRes = await client.query(
+                    `INSERT INTO transactions (date, type, amount, description, category, account_id)
+                     VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
+                    [dt, txMeta.txType, numAmt, txMeta.description, txMeta.category, accId]
+                );
+                txId = txRes.rows[0].id;
+                const balChange = txMeta.txType === 'INCOME' ? numAmt : -numAmt;
+                await client.query('UPDATE accounts SET balance = balance + $1 WHERE id = $2', [balChange, accId]);
+            }
+
+            await client.query(
+                `INSERT INTO stock_entries (date, code, entry_type, qty, amount, account_id, business_type, sub_category, notes, transaction_id)
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+                [dt, rawCode, entryType, numQty, numAmt, accId, biz, sub, notes, txId]
+            );
+            importedCount++;
+        }
+
+        await client.query('COMMIT');
+        res.json({ message: `${importedCount} entries imported successfully!`, count: importedCount });
+    } catch (err) {
+        await client.query('ROLLBACK');
+        res.status(500).json({ error: err.message });
+    } finally {
+        client.release();
+    }
+});
+
+// --- JSON BACKUP RESTORE ---
+app.post('/api/backup/restore', async (req, res) => {
+    const client = await pool.connect();
+    try {
+        const { accounts, transactions, stock_entries, budgets, udhaar_records, udhaar_payments } = req.body;
+        await client.query('BEGIN');
+
+        if (Array.isArray(transactions)) {
+            await client.query('DELETE FROM transactions');
+            for (const t of transactions) {
+                await client.query(
+                    `INSERT INTO transactions (id, date, type, amount, description, category, account_id)
+                     VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+                    [t.id, t.date, t.type, Number(t.amount) || 0, t.description || '', t.category || 'Others', t.account_id || 1]
+                );
+            }
+        }
+
+        if (Array.isArray(stock_entries)) {
+            await client.query('DELETE FROM stock_entries');
+            for (const e of stock_entries) {
+                await client.query(
+                    `INSERT INTO stock_entries (id, date, code, entry_type, qty, amount, account_id, business_type, sub_category, notes, transaction_id)
+                     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+                    [e.id, e.date, e.code, e.entry_type, Number(e.qty) || 0, Number(e.amount) || 0, e.account_id || 1, e.business_type || 'Store', e.sub_category || 'Perfume', e.notes || '', e.transaction_id || null]
+                );
+            }
+        }
+
+        if (Array.isArray(accounts)) {
+            for (const a of accounts) {
+                await client.query('UPDATE accounts SET balance = $1 WHERE id = $2', [Number(a.balance) || 0, a.id]);
+            }
+        }
+
+        if (Array.isArray(budgets)) {
+            await client.query('DELETE FROM category_budgets');
+            for (const b of budgets) {
+                await client.query(
+                    `INSERT INTO category_budgets (category, month, budget_limit) VALUES ($1, $2, $3)`,
+                    [b.category, b.month || new Date().toISOString().slice(0, 7), Number(b.budget_limit) || 0]
+                );
+            }
+        }
+
+        if (Array.isArray(udhaar_records)) {
+            await client.query('DELETE FROM udhaar_payments');
+            await client.query('DELETE FROM udhaar_records');
+            for (const u of udhaar_records) {
+                await client.query(
+                    `INSERT INTO udhaar_records (id, udhaar_type, person_name, phone, date, due_date, total_amount, paid_amount, account_id, notes, status, transaction_id)
+                     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+                    [u.id, u.udhaar_type, u.person_name, u.phone || '', u.date, u.due_date || '', Number(u.total_amount) || 0, Number(u.paid_amount) || 0, u.account_id || 1, u.notes || '', u.status || 'PENDING', u.transaction_id || null]
+                );
+            }
+            if (Array.isArray(udhaar_payments)) {
+                for (const p of udhaar_payments) {
+                    await client.query(
+                        `INSERT INTO udhaar_payments (id, udhaar_id, date, amount, account_id, notes, transaction_id)
+                         VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+                        [p.id, p.udhaar_id, p.date, Number(p.amount) || 0, p.account_id || 1, p.notes || '', p.transaction_id || null]
+                    );
+                }
+            }
+        }
+
+        await client.query('COMMIT');
+        res.json({ message: 'Backup restored successfully!' });
     } catch (err) {
         await client.query('ROLLBACK');
         res.status(500).json({ error: err.message });

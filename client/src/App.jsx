@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import FinanceModule from './components/FinanceModule';
 import StockModule from './components/StockModule';
 import TransactionModal from './modals/TransactionModal';
@@ -28,8 +28,8 @@ function App() {
   const [stockEntries, setStockEntries] = useState([]);
   const [birdPairs, setBirdPairs] = useState([]);
   const [birdClutches, setBirdClutches] = useState([]);
+  const [udhaarRecords, setUdhaarRecords] = useState([]);
 
-  // Sync, validation & UI feedback state
   const [isLoadingData, setIsLoadingData] = useState(false);
   const [syncError, setSyncError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -42,7 +42,6 @@ function App() {
     onConfirm: null
   });
 
-  // Modals state
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isTransferModalOpen, setIsTransferModalOpen] = useState(false);
   const [isEntryModalOpen, setIsEntryModalOpen] = useState(false);
@@ -61,14 +60,14 @@ function App() {
 
   const [filterCategory, setFilterCategory] = useState('ALL');
   const [reportMonth, setReportMonth] = useState(new Date().toISOString().slice(0, 7));
+  const restoreInputRef = useRef(null);
 
   const storeCategories = ['Perfume', 'Candles', 'Customized Gifts', 'Clothes Men', 'Clothes Women'];
-  const expenseCategories = ['Home', 'My', 'Harram', 'Safa', 'S', 'Bike', 'Outing', 'Grocery', 'Birds', 'Goat Farming', 'Store', 'Others'];
-  const incomeCategories = ['Salary', 'Bird Business', 'Goat Farming', 'Store', 'Gift', 'Freelancing', 'Loan', 'Others'];
+  const expenseCategories = ['Home', 'My', 'Harram', 'Safa', 'S', 'Bike', 'Outing', 'Grocery', 'Birds', 'Goat Farming', 'Store', 'Udhaar', 'Others'];
+  const incomeCategories = ['Salary', 'Bird Business', 'Goat Farming', 'Store', 'Gift', 'Freelancing', 'Loan', 'Udhaar', 'Others'];
 
   const [formData, setFormData] = useState({ date: new Date().toISOString().split('T')[0], type: 'EXPENSE', amount: '', description: '', category: 'Home', account_id: '1' });
   const [transferForm, setTransferForm] = useState({ date: new Date().toISOString().split('T')[0], amount: '', from_account_id: '1', to_account_id: '2', description: '' });
-
   const [entryForm, setEntryForm] = useState({ date: new Date().toISOString().split('T')[0], code: '', entry_type: 'PURCHASE', qty: 1, amount: '', account_id: '1', notes: '' });
   const [sharedForm, setSharedForm] = useState({ date: new Date().toISOString().split('T')[0], expense_type: 'Medicine', title: '', total_amount: '', account_id: '1', selected_codes: [] });
   const [budgetForm, setBudgetForm] = useState({ month: new Date().toISOString().slice(0, 7), category: 'Harram', budget_limit: '' });
@@ -86,23 +85,11 @@ function App() {
   }, [toast]);
 
   const requestConfirm = ({ title, message, confirmLabel = 'Delete', onConfirm }) => {
-    setConfirmState({
-      isOpen: true,
-      title,
-      message,
-      confirmLabel,
-      onConfirm
-    });
+    setConfirmState({ isOpen: true, title, message, confirmLabel, onConfirm });
   };
 
   const closeConfirm = () => {
-    setConfirmState({
-      isOpen: false,
-      title: '',
-      message: '',
-      confirmLabel: 'Confirm',
-      onConfirm: null
-    });
+    setConfirmState({ isOpen: false, title: '', message: '', confirmLabel: 'Confirm', onConfirm: null });
   };
 
   const validatePositiveNumber = (val, label, allowZero = false) => {
@@ -112,10 +99,7 @@ function App() {
       return false;
     }
     if (allowZero ? num < 0 : num <= 0) {
-      showToast(
-        allowZero ? `${label} negative nahi ho sakta.` : `${label} 0 se zyada hona chahiye.`,
-        'error'
-      );
+      showToast(allowZero ? `${label} negative nahi ho sakta.` : `${label} 0 se zyada hona chahiye.`, 'error');
       return false;
     }
     return true;
@@ -125,12 +109,13 @@ function App() {
     setIsLoadingData(true);
     setSyncError('');
     try {
-      const [accRes, txRes, budRes, birdRes, erpRes] = await Promise.all([
+      const [accRes, txRes, budRes, birdRes, erpRes, udhRes] = await Promise.all([
         fetch(`${API_URL}/api/accounts`),
         fetch(`${API_URL}/api/transactions`),
         fetch(`${API_URL}/api/budgets`),
         fetch(`${API_URL}/api/bird-breeding`),
-        fetch(`${API_URL}/api/erp/items`)
+        fetch(`${API_URL}/api/erp/items`),
+        fetch(`${API_URL}/api/udhaar`)
       ]);
 
       if (!accRes.ok || !txRes.ok || !budRes.ok || !birdRes.ok || !erpRes.ok) {
@@ -144,6 +129,11 @@ function App() {
         birdRes.json(),
         erpRes.json()
       ]);
+
+      if (udhRes.ok) {
+        const udhData = await udhRes.json();
+        setUdhaarRecords(udhData.records || []);
+      }
 
       const accs = accData.accounts || [];
       setAccounts(accs);
@@ -170,16 +160,16 @@ function App() {
 
   useEffect(() => {
     fetchData();
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('/sw.js').catch(() => {});
+    }
     const handleResize = () => setIsMobile(window.innerWidth <= 640);
     window.addEventListener('resize', handleResize);
     return () => window.removeEventListener('resize', handleResize);
   }, [fetchData]);
 
   const openBudgetModal = () => {
-    setBudgetForm(prev => ({
-      ...prev,
-      month: reportMonth || new Date().toISOString().slice(0, 7)
-    }));
+    setBudgetForm(prev => ({ ...prev, month: reportMonth || new Date().toISOString().slice(0, 7) }));
     setIsBudgetModalOpen(true);
   };
 
@@ -190,10 +180,8 @@ function App() {
       accounts,
       transactions,
       budgets,
-      stockItems,
-      stockEntries,
-      birdPairs,
-      birdClutches
+      stock_entries: stockEntries,
+      udhaar_records: udhaarRecords
     };
     const blob = new Blob([JSON.stringify(backupPayload, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
@@ -207,6 +195,28 @@ function App() {
     showToast('JSON backup download ho gaya.');
   };
 
+  const handleRestoreJSON = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setIsSubmitting(true);
+    try {
+      const parsed = JSON.parse(await file.text());
+      const res = await fetch(`${API_URL}/api/backup/restore`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(parsed)
+      });
+      if (!res.ok) throw new Error('JSON restore fail ho gaya.');
+      showToast('Backup restore ho gaya.');
+      await fetchData();
+    } catch (err) {
+      showToast(err.message || 'Restore mein masla aaya.', 'error');
+    } finally {
+      setIsSubmitting(false);
+      if (restoreInputRef.current) restoreInputRef.current.value = '';
+    }
+  };
+
   const totalIncome = transactions.filter(t => t.type === 'INCOME').reduce((acc, c) => acc + (Number(c.amount) || 0), 0);
   const totalExpense = transactions.filter(t => t.type === 'EXPENSE').reduce((acc, c) => acc + (Number(c.amount) || 0), 0);
   const totalBalance = totalIncome - totalExpense;
@@ -217,7 +227,7 @@ function App() {
   const birdStockItems = stockItems.filter(i => i.business_type === 'Bird Business');
 
   return (
-    <div className="app-container">
+    <div className="app-container" style={{ paddingBottom: isMobile ? '76px' : '24px' }}>
       {toast && (
         <div
           role="status"
@@ -242,67 +252,29 @@ function App() {
         </div>
       )}
 
-      <header
-        className="header"
-        style={isMobile ? { flexDirection: 'column', alignItems: 'flex-start', gap: '10px' } : undefined}
-      >
+      <header className="header" style={isMobile ? { flexDirection: 'column', alignItems: 'flex-start', gap: '10px' } : undefined}>
         <div className="header-title" onClick={() => setActiveModule('dashboard')} style={{ cursor: 'pointer' }}>
           <h1>Life ERP System</h1>
           <span>Professional Master Stock & Finance Suite</span>
         </div>
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: '10px',
-            flexWrap: 'wrap',
-            width: isMobile ? '100%' : 'auto',
-            justifyContent: isMobile ? 'space-between' : 'flex-end'
-          }}
-        >
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', width: isMobile ? '100%' : 'auto', justifyContent: isMobile ? 'space-between' : 'flex-end' }}>
           <span style={{ color: '#9ca3af', fontSize: '13px' }}>Welcome, Mian Hassan</span>
-          <button
-            type="button"
-            onClick={exportJSONBackup}
-            className="btn-primary"
-            style={{
-              background: '#1f2937',
-              color: '#38bdf8',
-              border: '1px solid #374151',
-              fontSize: '12px',
-              padding: '6px 10px'
-            }}
-          >
-            💾 JSON Backup
-          </button>
+          <div style={{ display: 'flex', gap: '6px' }}>
+            <button type="button" onClick={exportJSONBackup} className="btn-primary" style={{ background: '#1f2937', color: '#38bdf8', border: '1px solid #374151', fontSize: '12px', padding: '6px 10px' }}>
+              💾 Backup
+            </button>
+            <input ref={restoreInputRef} type="file" accept="application/json,.json" onChange={handleRestoreJSON} style={{ display: 'none' }} />
+            <button type="button" disabled={isSubmitting} onClick={() => restoreInputRef.current?.click()} className="btn-primary" style={{ background: '#1f2937', color: '#34d399', border: '1px solid #374151', fontSize: '12px', padding: '6px 10px' }}>
+              ♻️ Restore
+            </button>
+          </div>
         </div>
       </header>
 
       {syncError && (
-        <div
-          style={{
-            background: '#450a0a',
-            border: '1px solid #ef4444',
-            color: '#fecaca',
-            padding: '10px 14px',
-            borderRadius: '8px',
-            marginBottom: '14px',
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            gap: '10px',
-            flexWrap: 'wrap',
-            fontSize: '13px'
-          }}
-        >
+        <div style={{ background: '#450a0a', border: '1px solid #ef4444', color: '#fecaca', padding: '10px 14px', borderRadius: '8px', marginBottom: '14px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', flexWrap: 'wrap', fontSize: '13px' }}>
           <span>⚠️ {syncError}</span>
-          <button
-            type="button"
-            onClick={fetchData}
-            disabled={isLoadingData}
-            className="btn-primary"
-            style={{ background: '#ef4444', color: '#fff', fontSize: '12px', padding: '6px 12px' }}
-          >
+          <button type="button" onClick={fetchData} disabled={isLoadingData} className="btn-primary" style={{ background: '#ef4444', color: '#fff', fontSize: '12px', padding: '6px 12px' }}>
             {isLoadingData ? 'Syncing...' : 'Retry'}
           </button>
         </div>
@@ -312,18 +284,11 @@ function App() {
         <button onClick={() => setActiveModule('dashboard')} className={`tab-btn ${activeModule === 'dashboard' ? 'active' : ''}`}>🏠 Main Hub</button>
         <button onClick={() => setActiveModule('finance')} className={`tab-btn ${activeModule === 'finance' ? 'active' : ''}`}>💳 Accounts & Finance</button>
         <button onClick={() => setActiveModule('business')} className={`tab-btn ${activeModule === 'business' ? 'active' : ''}`}>📊 Master Stock Sheet</button>
-        {isLoadingData && (
-          <span style={{ fontSize: '12px', color: '#9ca3af', alignSelf: 'center', marginLeft: 'auto' }}>
-            Syncing...
-          </span>
-        )}
+        {isLoadingData && <span style={{ fontSize: '12px', color: '#9ca3af', alignSelf: 'center', marginLeft: 'auto' }}>Syncing...</span>}
       </div>
 
       {activeModule === 'dashboard' && (
-        <div
-          className="summary-grid"
-          style={{ gridTemplateColumns: isMobile ? '1fr' : 'repeat(2, minmax(0, 1fr))', gap: isMobile ? '12px' : '16px' }}
-        >
+        <div className="summary-grid" style={{ gridTemplateColumns: isMobile ? '1fr' : 'repeat(2, minmax(0, 1fr))', gap: isMobile ? '12px' : '16px' }}>
           <div className="card" onClick={() => setActiveModule('finance')} style={{ cursor: 'pointer', textAlign: 'left', borderLeft: '4px solid #38bdf8' }}>
             <h3 style={{ margin: '0 0 8px 0' }}>Accounts & Wallets</h3>
             <span style={{ color: '#38bdf8', fontWeight: 'bold', display: 'block', overflowWrap: 'anywhere' }}>Net Balance: Rs. {totalBalance.toLocaleString()} →</span>
@@ -343,22 +308,24 @@ function App() {
           setIsModalOpen={setIsModalOpen} setEditingTransaction={setEditingTransaction} setFormData={setFormData}
           accounts={accounts} transactions={transactions} expenseCategories={expenseCategories}
           filterCategory={filterCategory} setFilterCategory={setFilterCategory} budgets={budgets}
-          reportMonth={reportMonth} setReportMonth={setReportMonth} exportToCSV={() => {
+          reportMonth={reportMonth} setReportMonth={setReportMonth}
+          exportToCSV={() => {
             const monthTransactions = transactions.filter(t => t.date.startsWith(reportMonth));
-            let csvContent = "data:text/csv;charset=utf-8,Date,Type,Category,Amount,Account,Description\n";
+            let csvContent = 'data:text/csv;charset=utf-8,Date,Type,Category,Amount,Account,Description\n';
             monthTransactions.forEach(t => {
               const accObj = accounts.find(a => a.id === t.account_id);
               csvContent += `"${t.date}","${t.type}","${t.category}",${t.amount},"${accObj ? accObj.name : 'Wallet'}","${t.description || ''}"\n`;
             });
-            const link = document.createElement("a");
-            link.setAttribute("href", encodeURI(csvContent));
-            link.setAttribute("download", `Monthly_Expense_Report_${reportMonth}.csv`);
+            const link = document.createElement('a');
+            link.setAttribute('href', encodeURI(csvContent));
+            link.setAttribute('download', `Monthly_Expense_Report_${reportMonth}.csv`);
             document.body.appendChild(link);
             link.click();
             document.body.removeChild(link);
             showToast(`CSV report (${reportMonth}) export ho gayi.`);
           }}
-          setSelectedAccount={setSelectedAccount} setIsAccountModalOpen={setIsAccountModalOpen} fetchData={fetchData}
+          setSelectedAccount={setSelectedAccount} setIsAccountModalOpen={setIsAccountModalOpen}
+          udhaarRecords={udhaarRecords} fetchData={fetchData} showToast={showToast}
           onRequestDeleteTransaction={(t) => {
             requestConfirm({
               title: 'Delete Transaction',
@@ -393,6 +360,7 @@ function App() {
           filteredItems={filteredItems} filteredEntries={filteredEntries} birdPairs={birdPairs} birdClutches={birdClutches}
           birdStockItems={birdStockItems} setIsPairModalOpen={setIsPairModalOpen} setSelectedPairForClutch={setSelectedPairForClutch}
           setIsClutchModalOpen={setIsClutchModalOpen} setViewingItem={setViewingItem} setIsViewModalOpen={setIsViewModalOpen}
+          fetchData={fetchData} showToast={showToast}
           handleDeleteEntry={(id) => {
             requestConfirm({
               title: 'Delete Stock Entry',
@@ -456,7 +424,6 @@ function App() {
               }
             });
           }}
-          fetchData={fetchData}
         />
       )}
 
@@ -467,8 +434,7 @@ function App() {
         isSubmitting={isSubmitting}
         onSubmit={async e => {
           e.preventDefault();
-          if (isSubmitting) return;
-          if (!validatePositiveNumber(formData.amount, 'Amount', false)) return;
+          if (isSubmitting || !validatePositiveNumber(formData.amount, 'Amount', false)) return;
           setIsSubmitting(true);
           try {
             const url = editingTransaction ? `${API_URL}/api/transactions/${editingTransaction.id}` : `${API_URL}/api/transactions`;
@@ -529,8 +495,7 @@ function App() {
         isSubmitting={isSubmitting}
         onSubmit={async e => {
           e.preventDefault();
-          if (isSubmitting) return;
-          if (!validatePositiveNumber(sharedForm.total_amount, 'Total Amount', false)) return;
+          if (isSubmitting || !validatePositiveNumber(sharedForm.total_amount, 'Total Amount', false)) return;
           setIsSubmitting(true);
           try {
             const r = await fetch(`${API_URL}/api/erp/shared-expense`, {
@@ -539,9 +504,8 @@ function App() {
               body: JSON.stringify({ ...sharedForm, business_type: businessTab, sub_category: currentSubCat })
             });
             const res = await r.json();
-            if (!r.ok || res.error) {
-              showToast(res.error || 'Shared expense save nahi ho saka.', 'error');
-            } else {
+            if (!r.ok || res.error) showToast(res.error || 'Shared expense save nahi ho saka.', 'error');
+            else {
               showToast('Shared expense divide aur save ho gaya.');
               setIsSharedModalOpen(false);
               await fetchData();
@@ -556,18 +520,13 @@ function App() {
 
       <BudgetModal
         isOpen={isBudgetModalOpen} onClose={() => setIsBudgetModalOpen(false)} budgetForm={budgetForm}
-        setBudgetForm={setBudgetForm} expenseCategories={expenseCategories}
-        isSubmitting={isSubmitting}
+        setBudgetForm={setBudgetForm} expenseCategories={expenseCategories} isSubmitting={isSubmitting}
         onSubmit={async e => {
           e.preventDefault();
-          if (isSubmitting) return;
-          if (!validatePositiveNumber(budgetForm.budget_limit, 'Budget Limit', true)) return;
+          if (isSubmitting || !validatePositiveNumber(budgetForm.budget_limit, 'Budget Limit', true)) return;
           setIsSubmitting(true);
           try {
-            const payload = {
-              ...budgetForm,
-              month: budgetForm.month || reportMonth || new Date().toISOString().slice(0, 7)
-            };
+            const payload = { ...budgetForm, month: budgetForm.month || reportMonth || new Date().toISOString().slice(0, 7) };
             const res = await fetch(`${API_URL}/api/budgets`, {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
@@ -587,8 +546,7 @@ function App() {
 
       <PairModal
         isOpen={isPairModalOpen} onClose={() => setIsPairModalOpen(false)} pairForm={pairForm}
-        setPairForm={setPairForm} birdStockItems={birdStockItems}
-        isSubmitting={isSubmitting}
+        setPairForm={setPairForm} birdStockItems={birdStockItems} isSubmitting={isSubmitting}
         onSubmit={async e => {
           e.preventDefault();
           if (isSubmitting) return;
@@ -613,12 +571,10 @@ function App() {
 
       <ClutchModal
         isOpen={isClutchModalOpen} onClose={() => setIsClutchModalOpen(false)} clutchForm={clutchForm}
-        setClutchForm={setClutchForm} selectedPairForClutch={selectedPairForClutch}
-        isSubmitting={isSubmitting}
+        setClutchForm={setClutchForm} selectedPairForClutch={selectedPairForClutch} isSubmitting={isSubmitting}
         onSubmit={async e => {
           e.preventDefault();
-          if (isSubmitting) return;
-          if (!validatePositiveNumber(clutchForm.total_eggs, 'Total Eggs', true)) return;
+          if (isSubmitting || !validatePositiveNumber(clutchForm.total_eggs, 'Total Eggs', true)) return;
           setIsSubmitting(true);
           try {
             const res = await fetch(`${API_URL}/api/bird-breeding/clutches`, {
@@ -643,13 +599,7 @@ function App() {
           <div className="modal-content" style={{ maxWidth: '440px', textAlign: 'left' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px', borderBottom: '1px solid #1f2937', paddingBottom: '10px' }}>
               <h3 style={{ margin: 0, color: '#38bdf8', fontSize: '16px' }}>Item Summary — {viewingItem.code}</h3>
-              <button
-                type="button"
-                onClick={() => { setIsViewModalOpen(false); setViewingItem(null); }}
-                style={{ background: 'none', border: 'none', color: '#9ca3af', cursor: 'pointer', fontSize: '18px' }}
-              >
-                ✕
-              </button>
+              <button type="button" onClick={() => { setIsViewModalOpen(false); setViewingItem(null); }} style={{ background: 'none', border: 'none', color: '#9ca3af', cursor: 'pointer', fontSize: '18px' }}>✕</button>
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', fontSize: '13px', color: '#d1d5db' }}>
               <div><strong style={{ color: '#9ca3af' }}>Category:</strong> {viewingItem.sub_category || viewingItem.business_type}</div>
@@ -660,14 +610,7 @@ function App() {
               <div><strong style={{ color: '#9ca3af' }}>Total Cost:</strong> Rs. {Number(viewingItem.purchase_amount || 0).toLocaleString()}</div>
               <div><strong style={{ color: '#9ca3af' }}>Net Profit:</strong> <span style={{ color: (Number(viewingItem.net_profit) || 0) >= 0 ? '#34d399' : '#f87171', fontWeight: 'bold' }}>Rs. {Math.round(Number(viewingItem.net_profit) || 0).toLocaleString()}</span></div>
             </div>
-            <button
-              type="button"
-              onClick={() => { setIsViewModalOpen(false); setViewingItem(null); }}
-              className="btn-primary"
-              style={{ width: '100%', marginTop: '16px', background: '#374151' }}
-            >
-              Close
-            </button>
+            <button type="button" onClick={() => { setIsViewModalOpen(false); setViewingItem(null); }} className="btn-primary" style={{ width: '100%', marginTop: '16px', background: '#374151' }}>Close</button>
           </div>
         </div>
       )}
@@ -678,8 +621,7 @@ function App() {
             <h3 style={{ marginTop: 0 }}>Transfer</h3>
             <form onSubmit={async e => {
               e.preventDefault();
-              if (isSubmitting) return;
-              if (!validatePositiveNumber(transferForm.amount, 'Amount', false)) return;
+              if (isSubmitting || !validatePositiveNumber(transferForm.amount, 'Amount', false)) return;
               if (transferForm.from_account_id === transferForm.to_account_id) {
                 showToast('From aur To account alag hone chahiye.', 'error');
                 return;
@@ -716,9 +658,7 @@ function App() {
               <div className="form-group"><label>Amount</label><input type="number" required value={transferForm.amount} onChange={e => setTransferForm({ ...transferForm, amount: e.target.value })} className="form-control" /></div>
               <div style={{ display: 'flex', flexDirection: isMobile ? 'column' : 'row', gap: '10px', marginTop: '16px' }}>
                 <button type="button" onClick={() => setIsTransferModalOpen(false)} className="btn-primary" style={{ background: '#374151', flex: 1 }}>Cancel</button>
-                <button type="submit" disabled={isSubmitting} className="btn-primary" style={{ flex: 1, background: '#38bdf8' }}>
-                  {isSubmitting ? 'Saving...' : 'Transfer'}
-                </button>
+                <button type="submit" disabled={isSubmitting} className="btn-primary" style={{ flex: 1, background: '#38bdf8' }}>{isSubmitting ? 'Saving...' : 'Transfer'}</button>
               </div>
             </form>
           </div>
@@ -731,16 +671,7 @@ function App() {
             <h3 style={{ marginTop: 0, color: '#38bdf8' }}>{selectedAccount.name} - Ledger</h3>
             <div style={{ maxHeight: '300px', overflowY: 'auto' }}>
               {transactions.filter(t => t.account_id === selectedAccount.id).map(t => (
-                <div
-                  key={t.id}
-                  className="transaction-item"
-                  style={{
-                    marginBottom: '6px',
-                    flexDirection: isMobile ? 'column' : 'row',
-                    alignItems: isMobile ? 'flex-start' : 'center',
-                    gap: isMobile ? '6px' : '12px'
-                  }}
-                >
+                <div key={t.id} className="transaction-item" style={{ marginBottom: '6px', flexDirection: isMobile ? 'column' : 'row', alignItems: isMobile ? 'flex-start' : 'center', gap: isMobile ? '6px' : '12px' }}>
                   <div style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
                     <strong>{t.description || t.category}</strong> <span style={{ fontSize: '11px', color: '#9ca3af' }}>({t.date})</span>
                   </div>
@@ -761,27 +692,49 @@ function App() {
             <h3 style={{ marginTop: 0, color: '#f87171' }}>{confirmState.title}</h3>
             <p style={{ color: '#d1d5db', fontSize: '14px', lineHeight: 1.5 }}>{confirmState.message}</p>
             <div style={{ display: 'flex', flexDirection: isMobile ? 'column' : 'row', gap: '10px', marginTop: '18px' }}>
-              <button
-                type="button"
-                onClick={closeConfirm}
-                disabled={isSubmitting}
-                className="btn-primary"
-                style={{ background: '#374151', flex: 1 }}
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={() => confirmState.onConfirm && confirmState.onConfirm()}
-                disabled={isSubmitting}
-                className="btn-primary"
-                style={{ background: '#ef4444', color: '#fff', flex: 1 }}
-              >
+              <button type="button" onClick={closeConfirm} disabled={isSubmitting} className="btn-primary" style={{ background: '#374151', flex: 1 }}>Cancel</button>
+              <button type="button" onClick={() => confirmState.onConfirm && confirmState.onConfirm()} disabled={isSubmitting} className="btn-primary" style={{ background: '#ef4444', color: '#fff', flex: 1 }}>
                 {isSubmitting ? 'Processing...' : confirmState.confirmLabel}
               </button>
             </div>
           </div>
         </div>
+      )}
+
+      {isMobile && (
+        <nav
+          style={{
+            position: 'fixed',
+            bottom: 0,
+            left: 0,
+            right: 0,
+            zIndex: 1200,
+            background: '#0b0f19',
+            borderTop: '1px solid #1f2937',
+            display: 'grid',
+            gridTemplateColumns: 'repeat(4, 1fr)',
+            padding: '6px 4px'
+          }}
+        >
+          <button type="button" onClick={() => setActiveModule('dashboard')} style={{ background: 'none', border: 'none', color: activeModule === 'dashboard' ? '#38bdf8' : '#9ca3af', fontSize: '11px', fontWeight: 'bold', padding: '6px 2px', cursor: 'pointer' }}>🏠 Hub</button>
+          <button type="button" onClick={() => setActiveModule('finance')} style={{ background: 'none', border: 'none', color: activeModule === 'finance' ? '#34d399' : '#9ca3af', fontSize: '11px', fontWeight: 'bold', padding: '6px 2px', cursor: 'pointer' }}>💳 Finance</button>
+          <button type="button" onClick={() => setActiveModule('business')} style={{ background: 'none', border: 'none', color: activeModule === 'business' ? '#facc15' : '#9ca3af', fontSize: '11px', fontWeight: 'bold', padding: '6px 2px', cursor: 'pointer' }}>📊 Stock</button>
+          <button
+            type="button"
+            onClick={() => {
+              if (activeModule === 'business') {
+                setEditingEntry(null);
+                setIsEntryModalOpen(true);
+              } else {
+                setEditingTransaction(null);
+                setIsModalOpen(true);
+              }
+            }}
+            style={{ background: '#10b981', border: 'none', borderRadius: '8px', color: '#030712', fontSize: '11px', fontWeight: 'bold', padding: '6px 4px', cursor: 'pointer' }}
+          >
+            + Add
+          </button>
+        </nav>
       )}
     </div>
   );
